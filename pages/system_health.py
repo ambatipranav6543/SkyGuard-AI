@@ -2,20 +2,22 @@
 
 from __future__ import annotations
 
+import html
+
 import pandas as pd
 import streamlit as st
 
 from config import LLM_CONFIG, SECURITY_CONFIG, THEME
 from database.repository import SkyGuardRepository
 from simulator.drone_simulator import generate_simulated_patrol
-from ui.styles import render_kpi_card, render_page_header
+from ui.styles import render_kpi_card, render_page_header, render_section_title, status_pill_html
 
 
 def render(repo: SkyGuardRepository) -> None:
-    """Render SQLite, Simulator, Alert Rules, and Agentic Assistant health checks."""
+    """Render SQLite, Index, Simulator, Rule Engine, and AI Assistant diagnostics."""
     render_page_header(
         "System Health & Diagnostics",
-        "Operational health checks for SQLite storage, indexes, simulated drone feed, rule engine, and AI assistant.",
+        "Operational diagnostics for SQLite storage, B-tree indexes, simulator scenarios, alert rules, and AI grounding.",
         simulated_badge=False,
     )
 
@@ -34,21 +36,19 @@ def render(repo: SkyGuardRepository) -> None:
         llm_status = "LLM + FALLBACK" if LLM_CONFIG.has_provider else "LOCAL FALLBACK"
         render_kpi_card("AI Assistant Mode", llm_status, "SQLite-grounded tools", THEME.status_normal)
 
-    st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
 
     col_a, col_b = st.columns(2)
     with col_a:
-        st.subheader("SQLite Table Record Counts")
-        df_counts = pd.DataFrame(
-            [{"table": tbl, "rows": cnt} for tbl, cnt in counts.items()]
-        )
+        render_section_title("SQLite Table Record Counts", f"{len(counts)} relational tables")
+        df_counts = pd.DataFrame([{"table": tbl, "rows": cnt} for tbl, cnt in counts.items()])
         st.dataframe(df_counts, width="stretch", hide_index=True)
 
-        st.subheader("Active Database Indexes")
+        render_section_title("Active Database Indexes", f"{len(indexes)} idx_* indexes")
         st.code("\n".join(indexes) if indexes else "No indexes found", language="text")
 
     with col_b:
-        st.subheader("Configured Security Rules & Thresholds")
+        render_section_title("Configured Security Rules & Thresholds", "config.SecurityConfig")
         rule_rows = [
             {
                 "rule_name": rule.rule_name,
@@ -60,18 +60,37 @@ def render(repo: SkyGuardRepository) -> None:
         ]
         st.dataframe(pd.DataFrame(rule_rows), width="stretch", hide_index=True)
 
-        st.subheader("Application Health Checks")
+        st.markdown(
+            '<div class="soc-card">'
+            f'<div style="font-size:0.82rem; color:#CBD5E1; line-height:1.6;">'
+            f'<strong>Night Hours:</strong> {SECURITY_CONFIG.night_start_hour:02d}:00 – {SECURITY_CONFIG.night_end_hour:02d}:00<br/>'
+            f'<strong>Loitering Duration Threshold:</strong> {SECURITY_CONFIG.loitering_min_duration_seconds}s ({SECURITY_CONFIG.loitering_frame_threshold}+ frames)<br/>'
+            f'<strong>Restricted Zones:</strong> {html.escape(", ".join(SECURITY_CONFIG.restricted_zones))}'
+            "</div>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
+        render_section_title("Application Diagnostics", "Runtime readiness checks")
         checks = [
             ("SQLite Schema & Foreign Keys", True, f"{len(counts)} tables verified"),
             ("Search Indexes Present", len(indexes) >= 7, f"{len(indexes)} idx_* indexes active"),
             ("Simulated Patrol Feed Ready", len(scenarios) >= 30, f"{len(scenarios)} frames available"),
             ("Local Deterministic Assistant", True, "Zero external API key dependency"),
             (
-                "Optional LLM API Keys (Env Vars)",
+                "Optional LLM API Keys (Env / Secrets)",
                 LLM_CONFIG.has_provider,
-                "Configured via environment" if LLM_CONFIG.has_provider else "Not set (safe local fallback active)",
+                "Configured securely" if LLM_CONFIG.has_provider else "Not set (safe local fallback active)",
             ),
         ]
         for label, ok, detail in checks:
-            icon = "PASS" if ok else "INFO"
-            st.markdown(f"- **[{icon}]** {label}: `{detail}`")
+            pill = status_pill_html("PASS" if ok else "INFO")
+            st.markdown(
+                '<div class="soc-card" style="padding:0.55rem 0.85rem; margin-bottom:0.45rem;">'
+                '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">'
+                f'<span style="font-size:0.84rem; color:#F8FAFC;"><strong>{html.escape(label)}</strong> · <span style="color:#94A3B8;">{html.escape(detail)}</span></span>'
+                f"{pill}"
+                "</div>"
+                "</div>",
+                unsafe_allow_html=True,
+            )

@@ -8,14 +8,14 @@ import streamlit as st
 
 from config import THEME
 from database.repository import SkyGuardRepository
-from ui.styles import render_kpi_card, render_page_header, style_plotly_figure
+from ui.styles import render_kpi_card, render_page_header, render_section_title, style_plotly_figure
 
 
 def render(repo: SkyGuardRepository) -> None:
-    """Render Plotly security analytics and patrol summary."""
+    """Render interactive Plotly analytics for detections, hotspots, and alert severity."""
     render_page_header(
         "Security Analytics",
-        "Quantitative trends across patrol activity, object classifications, location hotspots, and alert severities.",
+        "Interactive metrics across patrol hours, object classifications, location hotspots, and alert severities.",
     )
 
     frames = repo.list_frames(limit=1000)
@@ -33,7 +33,6 @@ def render(repo: SkyGuardRepository) -> None:
     all_locations = sorted(df_frames["location"].unique().tolist())
     min_hour, max_hour = int(df_frames["hour"].min()), int(df_frames["hour"].max())
 
-    # Interactive Analytics Filters
     flt1, flt2 = st.columns([1.4, 2.0])
     with flt1:
         hour_range = st.slider("Patrol Hour Filter (24h)", min_value=0, max_value=23, value=(min_hour, max_hour))
@@ -63,14 +62,14 @@ def render(repo: SkyGuardRepository) -> None:
     with k1:
         render_kpi_card("Filtered Frames", len(filtered_frames), "Within selected window", THEME.accent_cyan)
     with k2:
-        render_kpi_card("Total Detections", len(filtered_dets), f"People: {person_cnt} | Vehicles: {vehicle_cnt}", THEME.status_normal)
+        render_kpi_card("Total Detections", len(filtered_dets), f"People: {person_cnt} · Vehicles: {vehicle_cnt}", THEME.status_normal)
     with k3:
         render_kpi_card("Filtered Alerts", len(filtered_alerts), f"Critical: {crit_cnt}", THEME.status_warning if filtered_alerts else THEME.status_normal)
     with k4:
         repeated = repo.search_repeated_vehicle_observations(min_sightings=2)
         render_kpi_card("Repeated Vehicles (ID)", len(repeated), "Confirmed plate/fleet IDs", THEME.accent_cyan)
 
-    st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
 
     if filtered_frames.empty:
         st.warning("No frames match the selected hour range and locations.")
@@ -86,7 +85,7 @@ def render(repo: SkyGuardRepository) -> None:
             markers=True,
             title="Patrol Activity Trend by Hour",
         )
-        fig_trend.update_traces(line_color=THEME.accent_cyan)
+        fig_trend.update_traces(line_color=THEME.accent_cyan, fillcolor="rgba(56, 189, 248, 0.16)")
         fig_trend.update_layout(height=320, xaxis_title="Hour of Day", yaxis_title="Frames Processed")
         st.plotly_chart(style_plotly_figure(fig_trend), width="stretch")
 
@@ -121,31 +120,36 @@ def render(repo: SkyGuardRepository) -> None:
             color="severity",
             color_discrete_map={
                 "Critical": THEME.status_critical,
-                "High": "#F97316",
+                "High": "#FB923C",
                 "Medium": THEME.status_warning,
                 "Low": THEME.accent_cyan,
                 "Informational": THEME.status_normal,
             },
-            title="Alerts by Severity",
+            title="Alert Severity Distribution",
         )
         fig_sev.update_layout(height=320, showlegend=False, xaxis_title="Severity", yaxis_title="Alerts")
         st.plotly_chart(style_plotly_figure(fig_sev), width="stretch")
 
     with col4:
-        loc_counts = filtered_frames.groupby("location").size().reset_index(name="frames").sort_values("frames", ascending=True)
+        loc_counts = filtered_frames.groupby("location").size().reset_index(name="frames")
+        alert_map: dict[str, int] = {}
+        for a in filtered_alerts:
+            alert_map[a["location"]] = alert_map.get(a["location"], 0) + 1
+        loc_counts["alerts"] = loc_counts["location"].map(lambda loc: alert_map.get(loc, 0))
+        loc_counts = loc_counts.sort_values("frames", ascending=True)
         fig_loc = px.bar(
             loc_counts,
             x="frames",
             y="location",
+            color="alerts",
             orientation="h",
-            title="Patrol Coverage & Activity by Location",
+            color_continuous_scale=["#10B981", "#F59E0B", "#EF4444"],
+            title="Location Hotspots & Patrol Coverage",
         )
-        fig_loc.update_traces(marker_color=THEME.status_normal)
-        fig_loc.update_layout(height=320, xaxis_title="Frames", yaxis_title="Zone")
+        fig_loc.update_layout(height=320, xaxis_title="Frames Processed", yaxis_title="Property Zone")
         st.plotly_chart(style_plotly_figure(fig_loc), width="stretch")
 
-    st.subheader("Confirmed Repeated Vehicle Summary")
-    repeated = repo.search_repeated_vehicle_observations(min_sightings=2)
+    render_section_title("Confirmed Repeated Vehicle Summary", "Verified identifiers only")
     if not repeated:
         st.caption("No repeated vehicle identifiers logged.")
     else:

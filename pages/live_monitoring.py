@@ -17,22 +17,22 @@ from ui.data_service import (
     reload_full_demo_patrol,
     step_live_patrol,
 )
-from ui.styles import render_kpi_card, render_page_header, style_plotly_figure
+from ui.styles import render_kpi_card, render_page_header, render_section_title, style_plotly_figure
 
 
 def render(repo: SkyGuardRepository) -> None:
-    """Render the Live Monitoring simulation console."""
+    """Render the Live Monitoring simulation console and telemetry dashboard."""
     render_page_header(
         "Live Drone Patrol Monitoring",
-        "Interactive simulated drone patrol stream with synchronized GPS telemetry, frame ingestion, and real-time detections.",
+        "Simulated autonomous patrol stream with real-time GPS telemetry, altitude tracking, and SQLite ingestion.",
     )
 
     total_scenarios = len(generate_simulated_patrol())
     cursor = int(st.session_state.get("patrol_cursor", repo.get_table_counts()["frames"]))
     running = bool(st.session_state.get("patrol_running", False))
 
-    # Patrol Control Bar
-    ctrl1, ctrl2, ctrl3, ctrl4, ctrl5 = st.columns([1.2, 1.2, 1.2, 1.4, 1.4])
+    # Patrol Command Controls
+    ctrl1, ctrl2, ctrl3, ctrl4, ctrl5 = st.columns([1.15, 1.15, 1.2, 1.3, 1.4])
     with ctrl1:
         if st.button("Start Patrol", width="stretch", type="primary", disabled=running):
             if cursor >= total_scenarios:
@@ -57,7 +57,6 @@ def render(repo: SkyGuardRepository) -> None:
             reload_full_demo_patrol(repo)
             st.rerun()
 
-    # Incremental streaming step when patrol_running is active
     if st.session_state.get("patrol_running", False):
         batch = step_live_patrol(repo, count=1)
         cursor = int(st.session_state.get("patrol_cursor", 0))
@@ -71,32 +70,53 @@ def render(repo: SkyGuardRepository) -> None:
     latest_tel = telemetry_rows[-1] if telemetry_rows else None
     latest_frame = frames[-1] if frames else None
 
-    # Drone Status Strip
-    st.progress(min(len(frames) / max(total_scenarios, 1), 1.0), text=f"Simulated Patrol Progress: {len(frames)} / {total_scenarios} frames ingested")
+    st.progress(
+        min(len(frames) / max(total_scenarios, 1), 1.0),
+        text=f"Simulated Patrol Progress: {len(frames)} / {total_scenarios} frames ingested",
+    )
 
     k1, k2, k3, k4 = st.columns(4)
     with k1:
         mode = latest_tel["flight_mode"] if latest_tel else "DOCKED_STANDBY"
-        render_kpi_card("Drone Status", "PATROLLING" if running else mode, latest_tel["drone_id"] if latest_tel else "SKYGUARD-DRONE-01", THEME.status_normal if latest_tel else THEME.text_muted)
+        render_kpi_card(
+            "Drone Status",
+            "PATROLLING" if running else mode,
+            latest_tel["drone_id"] if latest_tel else "SKYGUARD-DRONE-01",
+            THEME.status_normal if latest_tel else THEME.text_muted,
+        )
     with k2:
-        render_kpi_card("Current Zone", latest_tel["location"] if latest_tel else "Drone Dock Pad", latest_tel["camera_id"] if latest_tel else "CAM-HOME-01", THEME.accent_cyan)
+        render_kpi_card(
+            "Current Zone",
+            latest_tel["location"] if latest_tel else "Drone Dock Pad",
+            latest_tel["camera_id"] if latest_tel else "CAM-HOME-01",
+            THEME.accent_cyan,
+        )
     with k3:
         alt_text = f"{latest_tel['altitude_m']:.1f} m" if latest_tel else "0.0 m"
-        speed_text = f"Speed: {latest_tel['speed_mps']:.1f} m/s | Hdg: {latest_tel['heading_deg']:.0f}°" if latest_tel else "Stationary"
-        render_kpi_card("Altitude & Motion", alt_text, speed_text, THEME.accent_cyan)
+        speed_text = (
+            f"Speed: {latest_tel['speed_mps']:.1f} m/s · Hdg: {latest_tel['heading_deg']:.0f}°"
+            if latest_tel
+            else "Stationary on dock"
+        )
+        render_kpi_card("Altitude & Movement", alt_text, speed_text, THEME.accent_cyan)
     with k4:
         bat_text = f"{latest_tel['battery_pct']:.1f}%" if latest_tel else "100.0%"
         bat_color = THEME.status_normal if not latest_tel or latest_tel["battery_pct"] > 30 else THEME.status_warning
-        render_kpi_card("Battery Level", bat_text, latest_tel["timestamp"] if latest_tel else "Ready at dock", bat_color)
+        render_kpi_card(
+            "Battery Level",
+            bat_text,
+            latest_tel["timestamp"] if latest_tel else "Ready at dock",
+            bat_color,
+        )
 
-    st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
 
     if not frames:
-        st.info("No frames processed yet. Click **Start Patrol**, **Step +1 Frame**, or **Ingest All 32 Frames** above.")
+        st.info("No frames processed yet. Click **Start Patrol**, **Step +1 Frame**, or **Ingest All 32 Frames**.")
     else:
         col_a, col_b = st.columns([1.2, 1.0])
         with col_a:
-            st.subheader("Telemetry Flight Path & Altitude")
+            render_section_title("Current GPS Coordinates & Flight Path", "Simulated drone telemetry")
             df_tel = pd.DataFrame(telemetry_rows)
             fig = px.scatter(
                 df_tel,
@@ -106,31 +126,34 @@ def render(repo: SkyGuardRepository) -> None:
                 text="frame_id",
                 hover_data=["location", "timestamp", "flight_mode", "battery_pct"],
                 color_continuous_scale="Tealgrn",
-                title="Simulated Drone GPS Coordinates",
             )
-            fig.update_traces(textposition="top center", marker=dict(size=10))
-            fig.update_layout(height=340)
+            fig.update_traces(textposition="top center", marker=dict(size=10, line=dict(width=1, color="#070B14")))
+            fig.update_layout(height=360, xaxis_title="Longitude", yaxis_title="Latitude")
             st.plotly_chart(style_plotly_figure(fig), width="stretch")
 
         with col_b:
-            st.subheader("Latest Processed Frame")
+            render_section_title("Latest Processed Frame", "Real-time perception summary")
             if latest_frame:
+                gps_line = (
+                    f"GPS: {latest_tel['latitude']:.5f}, {latest_tel['longitude']:.5f} · Alt: {latest_tel['altitude_m']:.1f} m"
+                    if latest_tel
+                    else ""
+                )
                 st.markdown(
-                    f"""
-                    <div class="soc-card">
-                        <div style="font-size:0.82rem; color:{THEME.text_muted};">
-                            <strong>{html.escape(latest_frame['frame_id'])}</strong> · {html.escape(latest_frame['timestamp'])} · {html.escape(latest_frame['location'])}
-                        </div>
-                        <p style="margin:0.5rem 0; color:{THEME.text_primary};">{html.escape(latest_frame['description'])}</p>
-                        <div style="font-size:0.82rem; color:{THEME.accent_cyan};">
-                            Classification: <strong>{html.escape(latest_frame['event_classification'])}</strong> (Confidence: {latest_frame['confidence']:.2f})
-                        </div>
-                    </div>
-                    """,
+                    '<div class="soc-card" style="border-left: 3px solid #38BDF8;">'
+                    f'<div style="font-size:0.78rem; color:{THEME.text_muted};">'
+                    f'<strong>{html.escape(latest_frame["frame_id"])}</strong> · {html.escape(latest_frame["timestamp"])} · {html.escape(latest_frame["location"])}'
+                    "</div>"
+                    f'<p style="margin:0.5rem 0; color:{THEME.text_primary}; font-size:0.88rem;">{html.escape(latest_frame["description"])}</p>'
+                    f'<div style="font-size:0.78rem; color:{THEME.accent_cyan};">'
+                    f'Class: <strong>{html.escape(latest_frame["event_classification"])}</strong> · Conf: {latest_frame["confidence"]:.2f}<br/>'
+                    f'<span style="color:#94A3B8;">{html.escape(gps_line)}</span>'
+                    "</div>"
+                    "</div>",
                     unsafe_allow_html=True,
                 )
 
-            st.subheader("Latest Detections")
+            render_section_title("Latest Detections", "Most recent SQLite entries")
             latest_dets = detections[-6:][::-1] if detections else []
             if not latest_dets:
                 st.caption("No objects detected in ingested frames so far.")
@@ -140,7 +163,6 @@ def render(repo: SkyGuardRepository) -> None:
                 ]
                 st.dataframe(df_det, width="stretch", hide_index=True)
 
-    # Continue live streaming if patrol_running is True
     if st.session_state.get("patrol_running", False):
         time.sleep(0.55)
         st.rerun()

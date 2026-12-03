@@ -2,28 +2,30 @@
 
 from __future__ import annotations
 
+import html
+
 import streamlit as st
 
 from config import LLM_CONFIG
 from database.repository import SkyGuardRepository
 from ui.data_service import get_assistant
-from ui.styles import render_page_header
+from ui.styles import render_page_header, render_section_title, status_pill_html
 
 SAMPLE_PROMPTS = [
     "What objects were detected?",
     "Show all truck events.",
+    "Which location had the most truck observations?",
     "Were there any midnight alerts?",
     "Which location had the most suspicious activity?",
-    "What vehicles were observed multiple times?",
     "Summarize the monitoring session.",
 ]
 
 
 def render(repo: SkyGuardRepository) -> None:
-    """Render the interactive chat interface backed by SkyGuardAssistant."""
+    """Render the conversational AI assistant backed strictly by SQLite evidence."""
     render_page_header(
         "AI Security Assistant",
-        "Ask natural-language questions grounded strictly in SQLite frames, detections, events, and alerts.",
+        "Conversational drone security analyst retrieving real SQLite frames, detections, events, and alerts.",
     )
 
     counts = repo.get_table_counts()
@@ -32,15 +34,29 @@ def render(repo: SkyGuardRepository) -> None:
     if "chat_history" not in st.session_state:
         st.session_state["chat_history"] = []
 
-    top_l, top_r = st.columns([3, 1])
+    is_llm = LLM_CONFIG.has_provider
+    mode_title = "LLM-ENHANCED + SQLITE GROUNDED" if is_llm else "LOCAL FALLBACK MODE ACTIVE"
+    mode_sub = (
+        "Optional API key detected; verified SQLite evidence remains separated from AI synthesis."
+        if is_llm
+        else "No external API key required — deterministic SQLite-grounded reasoning is active."
+    )
+    pill = status_pill_html("Active" if is_llm else "Connected")
+
+    top_l, top_r = st.columns([3.8, 1.0])
     with top_l:
-        mode_label = (
-            "Local Deterministic + Optional LLM (API key active)"
-            if LLM_CONFIG.has_provider
-            else "Local Deterministic Mode (No API key required)"
+        st.markdown(
+            '<div class="soc-card" style="padding:0.7rem 1rem; margin-bottom:0.65rem; border-left: 3px solid #10B981;">'
+            '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem;">'
+            f'<div><strong style="font-size:0.86rem; color:#F8FAFC;">{html.escape(mode_title)}</strong>'
+            f'<div style="font-size:0.78rem; color:#94A3B8;">{html.escape(mode_sub)}</div></div>'
+            f"{pill}"
+            "</div>"
+            "</div>",
+            unsafe_allow_html=True,
         )
-        st.caption(f"Assistant Mode: **{mode_label}**")
     with top_r:
+        st.markdown("<div style='height:0.35rem;'></div>", unsafe_allow_html=True)
         if st.button("Clear Conversation", width="stretch"):
             st.session_state["chat_history"] = []
             assistant.reset_context()
@@ -48,13 +64,11 @@ def render(repo: SkyGuardRepository) -> None:
 
     if counts["frames"] == 0 and counts["alerts"] == 0:
         st.warning(
-            "Empty Database State: There are currently 0 frames and 0 alerts in SQLite. "
-            "You can still ask questions to verify that SkyGuard AI refuses to fabricate data, "
-            "or load demo patrol data from the sidebar."
+            "Empty Database State: SQLite currently contains 0 frames and 0 alerts. "
+            "Questions will accurately report zero records without fabricating events."
         )
 
-    # Quick-ask sample buttons
-    st.markdown("**Quick Security Queries:**")
+    render_section_title("Quick Question Suggestions", "Click to run immediately")
     btn_cols = st.columns(3)
     queued_prompt: str | None = None
     for idx, prompt in enumerate(SAMPLE_PROMPTS):
@@ -62,12 +76,15 @@ def render(repo: SkyGuardRepository) -> None:
             if st.button(prompt, key=f"sample_q_{idx}", width="stretch"):
                 queued_prompt = prompt
 
-    # Render chat history
+    st.markdown("<div style='height:0.5rem;'></div>", unsafe_allow_html=True)
+
     for entry in st.session_state["chat_history"]:
         with st.chat_message(entry["role"]):
             st.markdown(entry["content"])
 
-    user_prompt = st.chat_input("Ask SkyGuard AI about objects, alerts, locations, or follow-ups (e.g., 'Which location?')")
+    user_prompt = st.chat_input(
+        "Ask SkyGuard AI about trucks, people, midnight alerts, locations, or follow-ups (e.g., 'Which location?')"
+    )
     active_prompt = queued_prompt or user_prompt
 
     if active_prompt:

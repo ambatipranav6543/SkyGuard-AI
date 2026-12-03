@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import html
+
 import pandas as pd
 import streamlit as st
 
 from database.repository import SkyGuardRepository
-from ui.styles import render_page_header
+from ui.styles import render_kpi_card, render_page_header, render_section_title
 
 
 def render(repo: SkyGuardRepository) -> None:
-    """Render searchable and filterable event logs from SQLite."""
+    """Render searchable and filterable event logs with epistemic reasoning."""
     render_page_header(
         "Security Event Logs",
-        "Searchable event ledger linking observations, cross-frame inferences, uncertainties, object attributes, and frame IDs.",
+        "Searchable event ledger linking timestamps, locations, object attributes, and Observation/Inference/Uncertainty reasoning.",
     )
 
     events = repo.list_events(limit=1000)
@@ -30,7 +32,7 @@ def render(repo: SkyGuardRepository) -> None:
     event_types = sorted({e["event_type"] for e in events})
     severities = sorted({e["severity"] for e in events})
 
-    f1, f2, f3, f4 = st.columns([2, 1.3, 1.3, 1.1])
+    f1, f2, f3, f4 = st.columns([2.0, 1.3, 1.3, 1.1])
     with f1:
         keyword = st.text_input("Search summary / notes / frame ID", placeholder="e.g., blue truck, Main Gate, FRM-006")
     with f2:
@@ -78,7 +80,7 @@ def render(repo: SkyGuardRepository) -> None:
                 "timestamp": ev["timestamp"],
                 "location": ev["location"],
                 "event_type": ev["event_type"],
-                "severity": ev["severity"],
+                "severity": ev["severity"].upper(),
                 "summary": ev["summary"],
                 "object_attributes": attr_summary,
                 "observation": ev["observation_notes"],
@@ -88,6 +90,17 @@ def render(repo: SkyGuardRepository) -> None:
             }
         )
 
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        render_kpi_card("Matching Events", len(filtered), f"of {len(events)} total", "#38BDF8")
+    with c2:
+        render_kpi_card("Critical Events", sum(1 for r in filtered if r["severity"] == "CRITICAL"), "High-risk observations", "#EF4444")
+    with c3:
+        render_kpi_card("Warning Events", sum(1 for r in filtered if r["severity"] == "WARNING"), "Elevated activity", "#F59E0B")
+    with c4:
+        render_kpi_card("Normal Events", sum(1 for r in filtered if r["severity"] == "NORMAL"), "Routine patrol logs", "#10B981")
+
+    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
     st.caption(f"Showing {len(filtered)} of {len(events)} recorded events.")
     if not filtered:
         st.warning("No events match the active filters.")
@@ -100,9 +113,32 @@ def render(repo: SkyGuardRepository) -> None:
         hide_index=True,
     )
 
-    with st.expander("Inspect Observation vs. Inference vs. Uncertainty Reasoning"):
-        selected_fid = st.selectbox("Select Event Frame ID", [row["frame_id"] for row in filtered])
-        match = next(row for row in filtered if row["frame_id"] == selected_fid)
-        st.markdown(f"**Observation:** {match['observation']}")
-        st.markdown(f"**Inference:** {match['inference']}")
-        st.markdown(f"**Uncertainty:** {match['uncertainty']}")
+    render_section_title("Epistemic Reasoning Inspector", "Observation vs. Inference vs. Uncertainty")
+    selected_fid = st.selectbox("Select Event Frame ID", [row["frame_id"] for row in filtered])
+    match = next(row for row in filtered if row["frame_id"] == selected_fid)
+
+    col_o, col_i, col_u = st.columns(3)
+    with col_o:
+        st.markdown(
+            '<div class="soc-card" style="border-top: 3px solid #10B981; min-height:130px;">'
+            '<div style="font-size:0.75rem; font-weight:700; color:#10B981; text-transform:uppercase;">Direct Observation</div>'
+            f'<div style="font-size:0.84rem; color:#E2E8F0; margin-top:6px;">{html.escape(match["observation"])}</div>'
+            "</div>",
+            unsafe_allow_html=True,
+        )
+    with col_i:
+        st.markdown(
+            '<div class="soc-card" style="border-top: 3px solid #38BDF8; min-height:130px;">'
+            '<div style="font-size:0.75rem; font-weight:700; color:#38BDF8; text-transform:uppercase;">Cross-Frame Inference</div>'
+            f'<div style="font-size:0.84rem; color:#E2E8F0; margin-top:6px;">{html.escape(match["inference"])}</div>'
+            "</div>",
+            unsafe_allow_html=True,
+        )
+    with col_u:
+        st.markdown(
+            '<div class="soc-card" style="border-top: 3px solid #F59E0B; min-height:130px;">'
+            '<div style="font-size:0.75rem; font-weight:700; color:#F59E0B; text-transform:uppercase;">Uncertainty &amp; Limits</div>'
+            f'<div style="font-size:0.84rem; color:#E2E8F0; margin-top:6px;">{html.escape(match["uncertainty"])}</div>'
+            "</div>",
+            unsafe_allow_html=True,
+        )

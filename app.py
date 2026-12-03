@@ -1,4 +1,4 @@
-"""SkyGuard AI — Agentic Drone Security Operations Dashboard (Streamlit Entry Point)."""
+"""SkyGuard AI — Agentic Drone Security Operations Platform (Streamlit Entry Point)."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ PAGES: dict[str, Callable[[SkyGuardRepository], None]] = {
 
 def main() -> None:
     st.set_page_config(
-        page_title="SkyGuard AI | Security Operations",
+        page_title="SkyGuard AI | Drone Security Operations",
         page_icon="🛡️",
         layout="wide",
         initial_sidebar_state="expanded",
@@ -58,12 +58,10 @@ def main() -> None:
 
     with st.sidebar:
         st.markdown(
-            f"""
-            <div style="padding:0.25rem 0 0.75rem 0; border-bottom:1px solid {THEME.border_subtle}; margin-bottom:0.75rem;">
-                <div style="font-size:1.25rem; font-weight:700; color:{THEME.text_primary};">SkyGuard AI</div>
-                <div style="font-size:0.78rem; color:{THEME.accent_cyan};">Agentic Drone Security Analyst</div>
-            </div>
-            """,
+            '<div class="soc-brand">'
+            '<div class="soc-brand-title"><span class="soc-brand-dot"></span><span>SkyGuard AI</span></div>'
+            '<div class="soc-brand-sub">Drone Security Operations Center</div>'
+            "</div>",
             unsafe_allow_html=True,
         )
 
@@ -74,10 +72,17 @@ def main() -> None:
             label_visibility="collapsed",
         )
 
-        st.markdown(f"<hr style='border-color:{THEME.border_subtle}; margin:0.9rem 0;'/>", unsafe_allow_html=True)
-        st.markdown("**Live Database Snapshot**")
-        st.caption(
-            f"Frames: **{summary['total_frames']}** · Objects: **{summary['total_objects']}** · Open Alerts: **{summary['open_alerts']}**"
+        st.markdown(
+            f"<hr style='border-color:rgba(148,163,184,0.16); margin:0.75rem 0;'/>",
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            f"<div style='font-size:0.72rem; text-transform:uppercase; letter-spacing:0.06em; color:{THEME.text_muted}; margin-bottom:0.25rem;'>Live SQLite Snapshot</div>"
+            f"<div style='font-size:0.84rem; color:{THEME.text_primary}; margin-bottom:0.65rem;'>"
+            f"Frames: <strong>{summary['total_frames']}</strong> &nbsp;·&nbsp; "
+            f"Objects: <strong>{summary['total_objects']}</strong> &nbsp;·&nbsp; "
+            f"Open Alerts: <strong>{summary['open_alerts']}</strong></div>",
+            unsafe_allow_html=True,
         )
 
         if st.button("Refresh Monitoring Data", width="stretch"):
@@ -90,11 +95,19 @@ def main() -> None:
             st.rerun()
 
         st.markdown(
-            f"""
-            <div style="margin-top:1.1rem; font-size:0.74rem; color:{THEME.text_muted};">
-                Observations are simulated drone patrol descriptions stored in SQLite.
-            </div>
-            """,
+            '<div class="soc-about-box">'
+            '<div style="font-weight:700; color:#F8FAFC; margin-bottom:3px;">About Project</div>'
+            '<div>SkyGuard AI – Agentic Drone Security Analyst</div>'
+            '<div style="color:#94A3B8; margin-top:2px;">Developed by: <strong style="color:#E2E8F0;">Ambati Ganga Siva Sai Pranav</strong></div>'
+            '<div style="margin-top:6px; display:flex; gap:10px; flex-wrap:wrap;">'
+            '<a href="https://github.com/ambatipranav6543/SkyGuard-AI" target="_blank">GitHub Repo</a>'
+            '<span>·</span>'
+            '<a href="https://skyguard-ai-pranav.streamlit.app/" target="_blank">Live Demo</a>'
+            "</div>"
+            '<div style="margin-top:6px; font-size:0.7rem; color:#64748B;">'
+            "Simulated drone observations &amp; telemetry persisted in SQLite."
+            "</div>"
+            "</div>",
             unsafe_allow_html=True,
         )
 
