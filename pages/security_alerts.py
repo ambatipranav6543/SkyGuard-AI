@@ -1,9 +1,11 @@
-"""Page 4: Security Alerts Triage & Evidence."""
+"""Page 4: Security Alerts Management Center."""
 
 from __future__ import annotations
 
 import html
+import math
 
+import pandas as pd
 import streamlit as st
 
 from config import THEME
@@ -12,6 +14,7 @@ from ui.styles import (
     SEVERITY_COLORS,
     render_kpi_card,
     render_page_header,
+    render_section_title,
     severity_badge_html,
     status_pill_html,
 )
@@ -20,10 +23,10 @@ SEVERITY_ORDER = ("Critical", "High", "Medium", "Low", "Informational")
 
 
 def render(repo: SkyGuardRepository) -> None:
-    """Render 5-level alert triage cards, evidence frame inspection, and workflow actions."""
+    """Render 5-level alert triage cards, deduplication badges, evidence frames, and history."""
     render_page_header(
         "Security Alerts",
-        "Configurable rule alerts with deduplicated frame evidence, response recommendations, and workflow triage.",
+        "Enterprise alert triage center with deduplicated evidence frame links, response playbooks, and audit history.",
     )
 
     breakdown = repo.get_alert_severity_breakdown()
@@ -56,12 +59,32 @@ def render(repo: SkyGuardRepository) -> None:
         and (not sel_loc or a["location"] in sel_loc)
     ]
 
-    st.caption(f"Displaying {len(filtered)} of {len(all_alerts)} alerts.")
+    if not filtered:
+        st.warning("No alerts match the selected filters.")
+        return
 
-    for alert in filtered:
+    pg1, pg2, pg3 = st.columns([1.0, 1.0, 3.0])
+    with pg1:
+        page_size = st.selectbox("Alerts per page", [5, 10, 20], index=2)
+    total_pages = max(1, math.ceil(len(filtered) / page_size))
+    with pg2:
+        page_num = st.number_input("Alert Page", min_value=1, max_value=total_pages, value=1, step=1)
+    with pg3:
+        st.markdown("<div style='height:1.75rem;'></div>", unsafe_allow_html=True)
+        st.caption(f"Displaying {len(filtered)} of {len(all_alerts)} alerts · Page {page_num} of {total_pages}.")
+
+    start_idx = (int(page_num) - 1) * page_size
+    page_alerts = filtered[start_idx : start_idx + page_size]
+
+    for alert in page_alerts:
         supporting_frames = repo.get_supporting_frame_records_for_alert(alert["alert_id"])
         frame_ids_str = ", ".join(f["frame_id"] for f in supporting_frames) or ", ".join(alert["supporting_frame_ids"])
         sev_color = SEVERITY_COLORS.get(alert["severity"], THEME.border_subtle)
+        dedup_note = (
+            f" · Merged {len(supporting_frames)} frames (deduplicated)"
+            if len(supporting_frames) > 1
+            else ""
+        )
 
         st.markdown(
             f'<div class="soc-card" style="border-left: 4px solid {sev_color};">'
@@ -70,7 +93,7 @@ def render(repo: SkyGuardRepository) -> None:
             f'<strong style="font-size:1rem; color:#F8FAFC;">{html.escape(alert["alert_id"])} · {html.escape(alert["title"])}</strong>'
             f'<div style="font-size:0.79rem; color:{THEME.text_muted}; margin-top:3px;">'
             f'Rule: <code>{html.escape(alert["rule_name"])}</code> · Zone: {html.escape(alert["location"])} · '
-            f'Triggered: {html.escape(alert["timestamp"])} · Updated: {html.escape(alert["last_updated_at"])}'
+            f'Created: {html.escape(alert["timestamp"])} · Updated: {html.escape(alert["last_updated_at"])}{html.escape(dedup_note)}'
             "</div>"
             "</div>"
             f'<div>{severity_badge_html(alert["severity"])} {status_pill_html(alert["status"])}</div>'
@@ -108,3 +131,19 @@ def render(repo: SkyGuardRepository) -> None:
                     st.markdown(
                         f"- **{frame['frame_id']}** (`{frame['timestamp']}` @ **{frame['location']}**{tel_note}): {frame['description']}"
                     )
+
+    render_section_title("Alert Audit History", "Compact summary table")
+    hist_rows = [
+        {
+            "alert_id": a["alert_id"],
+            "severity": a["severity"],
+            "status": a["status"],
+            "rule": a["rule_name"],
+            "location": a["location"],
+            "created": a["timestamp"],
+            "last_updated": a["last_updated_at"],
+            "frames": ", ".join(a["supporting_frame_ids"]),
+        }
+        for a in filtered
+    ]
+    st.dataframe(pd.DataFrame(hist_rows), width="stretch", hide_index=True)

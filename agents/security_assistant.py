@@ -25,6 +25,10 @@ from config import LLM_CONFIG, SECURITY_CONFIG, LLMConfig, SecurityConfig
 from database.repository import SkyGuardRepository
 
 _ALERT_ID_RE = re.compile(r"\b(ALT-\d+)\b", re.IGNORECASE)
+_TIME_TOKEN_RE = re.compile(
+    r"\b(midnight|noon|\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2})\b",
+    re.IGNORECASE,
+)
 _COLORS = ("blue", "white", "black", "silver", "grey", "gray", "red", "green", "yellow")
 
 _KNOWN_LOCATION_ALIASES: dict[str, str] = {
@@ -166,6 +170,41 @@ class SkyGuardAssistant:
     # ------------------------------------------------------------------
     # Stage 1: Intent Identification
     # ------------------------------------------------------------------
+    def _extract_location(self, q: str) -> str | None:
+        for alias, canonical in _KNOWN_LOCATION_ALIASES.items():
+            if alias in q:
+                return canonical
+        for frame in self.repo.list_frames(limit=200):
+            loc = frame["location"]
+            if loc.lower() in q:
+                return loc
+        return None
+
+    @staticmethod
+    def _parse_clock_token(token: str, is_end: bool = False) -> str | None:
+        tok = token.strip().lower()
+        if tok == "midnight":
+            return "23:59:59" if is_end else "00:00:00"
+        if tok == "noon":
+            return "12:00:00"
+        ampm_match = re.match(r"^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$", tok)
+        if ampm_match:
+            hr = int(ampm_match.group(1))
+            mn = int(ampm_match.group(2) or 0)
+            mer = ampm_match.group(3)
+            if mer == "pm" and hr != 12:
+                hr += 12
+            elif mer == "am" and hr == 12:
+                hr = 0
+            return f"{hr:02d}:{mn:02d}:00"
+        hhmm_match = re.match(r"^(\d{1,2}):(\d{2})$", tok)
+        if hhmm_match:
+            hr = int(hhmm_match.group(1))
+            mn = int(hhmm_match.group(2))
+            if 0 <= hr <= 23 and 0 <= mn <= 59:
+                return f"{hr:02d}:{mn:02d}:00"
+        return None
+
     def _identify_intent(self, question: str) -> tuple[str, dict[str, Any]]:
         q = question.lower().strip()
         entities: dict[str, Any] = {}
@@ -176,8 +215,45 @@ class SkyGuardAssistant:
             entities["alert_id"] = alert_match.group(1).upper()
             return "explain_alert", entities
 
+        if any(
+            p in q
+            for p in (
+                "require further investigation",
+                "need investigation",
+                "needs investigation",
+                "investigate first",
+                "areas require",
+            )
+        ):
+            return "investigation_areas", entities
+
         if any(p in q for p in ("most suspicious", "highest risk", "most alerts", "busiest location", "worst location")):
             return "location_hotspot", entities
+
+        # Multi-location vehicle correlation
+        if any(
+            p in q
+            for p in (
+                "multiple locations",
+                "different locations",
+                "more than one location",
+                "across locations",
+                "across zones",
+            )
+        ) and any(v in q for v in ("vehicle", "car", "truck", "van")):
+            return "multi_location_vehicles", entities
+
+        # Time-range queries such as "between 10 PM and midnight"
+        if any(p in q for p in ("between ", "from ")) and (" and " in q or " to " in q):
+            tokens = _TIME_TOKEN_RE.findall(q)
+            if len(tokens) >= 2:
+                start_clock = self._parse_clock_token(tokens[0], is_end=False)
+                end_clock = self._parse_clock_token(tokens[1], is_end=True)
+                if start_clock and end_clock:
+                    entities["start_clock"] = start_clock
+                    entities["end_clock"] = end_clock
+                    entities["window_label"] = f"{tokens[0]} to {tokens[1]}"
+                    return "time_window_query", entities
 
         # Check object types (trucks, cars, delivery vans, people, vehicles)
         for c in _COLORS:
@@ -203,21 +279,45 @@ class SkyGuardAssistant:
             entities["object_type"] = detected_obj
             return "object_location_ranking", entities
 
+        # Contextual location reference ("there", "that location", "that zone")
+        loc_ref_used = any(p in q for p in ("there", "that location", "that zone", "at that gate"))
+        explicit_loc = self._extract_location(q)
+        target_loc = explicit_loc or (self.context.last_location if loc_ref_used else None)
+
         # Follow-up intent detection when session context exists (short contextual queries)
         if self.context.last_intent is not None:
-            if any(p in q for p in ("which location", "what location", "where", "which zone")) and len(q.split()) <= 6:
+            if any(p in q for p in ("which location", "what location", "where", "which zone")) and len(q.split()) <= 7:
+                entities["rank_top"] = any(m in q for m in ("most", "highest", "top"))
                 return "followup_location", entities
             if any(p in q for p in ("what time", "when did", "which timestamp")) and len(q.split()) <= 6:
                 return "followup_time", entities
             if any(p in q for p in ("which frame", "what frame", "supporting frame", "show frames")) and len(q.split()) <= 6:
                 return "followup_frames", entities
-            if q in {"why", "why?", "explain", "tell me more"} or "why was this alert" in q or "why did that alert" in q:
+            if (
+                q in {"why", "why?", "explain", "tell me more"}
+                or "why was this alert" in q
+                or "why did that alert" in q
+                or "evidence supports this alert" in q
+                or "supports this alert" in q
+            ):
                 return "followup_why", entities
 
-        if any(p in q for p in ("why was this alert", "why was that alert", "why did this alert", "explain alert")):
+        if any(
+            p in q
+            for p in (
+                "why was this alert",
+                "why was that alert",
+                "why did this alert",
+                "explain alert",
+                "evidence supports this alert",
+                "supports this alert",
+            )
+        ):
             return "explain_alert", entities
 
         if "critical" in q and "alert" in q:
+            if target_loc:
+                entities["location"] = target_loc
             return "critical_alerts", entities
 
         if any(p in q for p in ("midnight", "night alert", "after-hours alert", "nighttime alert")):
@@ -230,42 +330,20 @@ class SkyGuardAssistant:
         if any(p in q for p in ("summarize", "summary", "overview", "monitoring session", "today's drone", "daily report")):
             return "monitoring_summary", entities
 
-        # Check object types (trucks, cars, delivery vans, people, vehicles)
-        for c in _COLORS:
-            if re.search(rf"\b{c}\b", q):
-                entities["color"] = "grey" if c == "gray" else c
-                break
-
-        if "delivery van" in q:
-            entities["object_type"] = "delivery_van"
-            return "object_type_query", entities
-        if "truck" in q:
-            entities["object_type"] = "truck"
-            return "object_type_query", entities
-        if re.search(r"\bcars?\b", q):
-            entities["object_type"] = "car"
-            return "object_type_query", entities
-        if any(w in q for w in ("people", "person", "pedestrian", "how many entered", "intruder")):
-            entities["object_type"] = "person"
-            return "object_type_query", entities
-        if "vehicle" in q:
-            entities["object_type"] = "vehicle"
+        if detected_obj is not None:
+            entities["object_type"] = detected_obj
             return "object_type_query", entities
 
         if any(p in q for p in ("what objects", "objects were detected", "all detections", "detected today")):
             return "all_objects", entities
 
-        # Check known location aliases or any location present in SQLite frames
-        for alias, canonical in _KNOWN_LOCATION_ALIASES.items():
-            if alias in q:
-                entities["location"] = canonical
-                return "location_query", entities
+        if "alert" in q and target_loc:
+            entities["location"] = target_loc
+            return "all_alerts", entities
 
-        for frame in self.repo.list_frames(limit=200):
-            loc = frame["location"]
-            if loc.lower() in q:
-                entities["location"] = loc
-                return "location_query", entities
+        if target_loc:
+            entities["location"] = target_loc
+            return "location_query", entities
 
         if "alert" in q:
             return "all_alerts", entities
@@ -318,7 +396,7 @@ class SkyGuardAssistant:
 
         # Follow-up intents grounded in previous tool results
         if intent == "followup_location":
-            return self._handle_followup_location()
+            return self._handle_followup_location(rank_top=entities.get("rank_top", False))
         if intent == "followup_time":
             return self._handle_followup_time()
         if intent == "followup_frames":
@@ -335,15 +413,25 @@ class SkyGuardAssistant:
         if intent == "midnight_alerts":
             return self._handle_midnight_alerts(entities.get("midnight_only", True))
         if intent == "critical_alerts":
-            return self._handle_alerts_by_severity("Critical")
+            return self._handle_alerts_by_severity("Critical", location=entities.get("location"))
         if intent == "all_alerts":
-            return self._handle_alerts_by_severity(None)
+            return self._handle_alerts_by_severity(None, location=entities.get("location"))
         if intent == "explain_alert":
             return self._handle_explain_alert(entities.get("alert_id") or self.context.last_alert_id)
         if intent == "location_query":
             return self._handle_location_query(entities["location"])
         if intent == "location_hotspot":
             return self._handle_location_hotspot()
+        if intent == "investigation_areas":
+            return self._handle_investigation_areas()
+        if intent == "multi_location_vehicles":
+            return self._handle_multi_location_vehicles()
+        if intent == "time_window_query":
+            return self._handle_time_window_query(
+                entities["start_clock"],
+                entities["end_clock"],
+                entities["window_label"],
+            )
         if intent == "repeated_vehicles":
             return self._handle_repeated_vehicles()
         if intent == "monitoring_summary":
@@ -560,19 +648,40 @@ class SkyGuardAssistant:
             tool_used="SecurityDataTools.query_midnight_alerts",
         )
 
-    def _handle_alerts_by_severity(self, severity: str | None) -> AssistantResponse:
-        data = self.tools.query_alerts(severity=severity)
+    def _handle_alerts_by_severity(
+        self,
+        severity: str | None,
+        location: str | None = None,
+    ) -> AssistantResponse:
+        if location:
+            alerts = self.tools.search_alerts(severity=severity, location=location)
+            frame_ids: list[str] = []
+            for a in alerts:
+                for fid in a.get("supporting_frame_ids", []):
+                    if fid not in frame_ids:
+                        frame_ids.append(fid)
+            data = {
+                "alert_count": len(alerts),
+                "records": alerts,
+                "frame_ids": frame_ids,
+                "locations": [location] if alerts else [],
+                "timestamps": [a["timestamp"] for a in alerts],
+            }
+        else:
+            data = self.tools.query_alerts(severity=severity)
+
         label = severity if severity else "security"
+        loc_suffix = f" at {location}" if location else ""
         if data["alert_count"] == 0:
             return AssistantResponse(
-                answer=f"No {label.lower()} alerts were found in the database.",
+                answer=f"No {label.lower()} alerts were found{loc_suffix} in the database.",
                 evidence=[],
                 timestamps=[],
-                locations=[],
+                locations=[location] if location else [],
                 supporting_frame_ids=[],
-                confidence_or_uncertainty="Verified 0 matching alerts in SQLite.",
+                confidence_or_uncertainty=f"Verified 0 matching alerts{loc_suffix} in SQLite.",
                 recommendation="No escalation needed for this filter.",
-                tool_used="SecurityDataTools.query_alerts",
+                tool_used="SecurityDataTools.search_alerts",
             )
 
         alerts = data["records"]
@@ -583,8 +692,9 @@ class SkyGuardAssistant:
 
         self._update_context(
             intent="critical_alerts" if severity == "Critical" else "all_alerts",
-            tool="query_alerts",
+            tool="search_alerts",
             alert_id=alerts[0]["alert_id"],
+            location=location or alerts[0]["location"],
             records=alerts,
             frame_ids=data["frame_ids"],
             timestamps=data["timestamps"],
@@ -592,14 +702,14 @@ class SkyGuardAssistant:
         )
 
         return AssistantResponse(
-            answer=f"Found {data['alert_count']} {label.lower()} alert(s) in SQLite.",
+            answer=f"Found {data['alert_count']} {label.lower()} alert(s){loc_suffix} in SQLite.",
             evidence=evidence,
             timestamps=data["timestamps"],
             locations=data["locations"],
             supporting_frame_ids=data["frame_ids"],
             confidence_or_uncertainty="Alert severities and frame links verified from SQLite alerts & alert_frames.",
             recommendation=f"Ask 'Why was {alerts[0]['alert_id']} generated?' to inspect the triggering rule and evidence.",
-            tool_used="SecurityDataTools.query_alerts",
+            tool_used="SecurityDataTools.search_alerts",
         )
 
     def _handle_explain_alert(self, alert_id: str | None) -> AssistantResponse:
@@ -868,10 +978,184 @@ class SkyGuardAssistant:
             tool_used="SecurityDataTools.get_monitoring_summary",
         )
 
+    def _handle_multi_location_vehicles(self) -> AssistantResponse:
+        data = self.tools.get_vehicle_history(multi_location_only=True)
+        vehicles = data["vehicles"]
+        if not vehicles:
+            return AssistantResponse(
+                answer="No vehicles with verified identifiers were observed across multiple distinct locations.",
+                evidence=[],
+                timestamps=[],
+                locations=[],
+                supporting_frame_ids=[],
+                confidence_or_uncertainty=(
+                    "Only vehicles with verified plate/fleet IDs can be confirmed across locations; "
+                    "unidentified lookalikes are intentionally excluded."
+                ),
+                recommendation="Check Event Logs for single-location or unverified vehicle sightings.",
+                tool_used="SecurityDataTools.get_vehicle_history",
+            )
+
+        evidence = [
+            f"ID {v['identifier']}: {v['location_count']} locations ({', '.join(v['locations'])}) "
+            f"across {v['sighting_count']} sightings (Frames: {', '.join(v['frame_ids'])})"
+            for v in vehicles
+        ]
+
+        self._update_context(
+            intent="multi_location_vehicles",
+            tool="get_vehicle_history",
+            object_type="vehicle",
+            location=vehicles[0]["locations"][0] if vehicles[0]["locations"] else None,
+            records=vehicles,
+            frame_ids=data["frame_ids"],
+            timestamps=data["timestamps"],
+            locations=data["locations"],
+        )
+
+        return AssistantResponse(
+            answer=f"{len(vehicles)} verified vehicle(s) appeared at multiple property locations: "
+            + ", ".join(f"{v['identifier']} ({' -> '.join(v['locations'])})" for v in vehicles)
+            + ".",
+            evidence=evidence,
+            timestamps=data["timestamps"],
+            locations=data["locations"],
+            supporting_frame_ids=data["frame_ids"],
+            confidence_or_uncertainty=(
+                "Confirmed strictly via matching license plates/fleet IDs; unidentified vehicles are not assumed identical."
+            ),
+            recommendation="Verify multi-gate transits against authorized logistics schedules.",
+            tool_used="SecurityDataTools.get_vehicle_history",
+        )
+
+    def _handle_time_window_query(
+        self,
+        start_clock: str,
+        end_clock: str,
+        window_label: str,
+    ) -> AssistantResponse:
+        frames = self.repo.list_frames(limit=500)
+        date_prefix = frames[0]["timestamp"][:10] if frames else "2026-12-03"
+        start_iso = f"{date_prefix}T{start_clock}"
+        end_iso = f"{date_prefix}T{end_clock}"
+
+        matched_frames = self.tools.search_frames(start_time=start_iso, end_time=end_iso)
+        matched_events = self.tools.search_events(start_time=start_iso, end_time=end_iso)
+        all_alerts = self.tools.search_alerts()
+        matched_alerts = [a for a in all_alerts if start_iso <= a["timestamp"] <= end_iso]
+
+        if not matched_frames and not matched_events and not matched_alerts:
+            return AssistantResponse(
+                answer=f"No frames, events, or alerts were recorded between {window_label} ({start_iso} to {end_iso}).",
+                evidence=[],
+                timestamps=[],
+                locations=[],
+                supporting_frame_ids=[],
+                confidence_or_uncertainty=f"Verified 0 rows in SQLite for {start_iso}..{end_iso}.",
+                recommendation="Widen the query time window or ask for a full monitoring summary.",
+                tool_used="SecurityDataTools.search_frames",
+            )
+
+        frame_ids = [f["frame_id"] for f in matched_frames]
+        locations = list(dict.fromkeys(f["location"] for f in matched_frames))
+        timestamps = [f["timestamp"] for f in matched_frames]
+
+        evidence = [
+            f"{ev['frame_id']} | {ev['timestamp']} | {ev['location']} | [{ev['severity']}] {ev['summary']}"
+            for ev in matched_events
+        ]
+        for alert in matched_alerts:
+            evidence.append(
+                f"Alert {alert['alert_id']} [{alert['severity']}]: {alert['title']} (Frames: {', '.join(alert['supporting_frame_ids'])})"
+            )
+
+        self._update_context(
+            intent="time_window_query",
+            tool="search_frames",
+            location=locations[0] if locations else None,
+            alert_id=matched_alerts[0]["alert_id"] if matched_alerts else None,
+            records=matched_events or matched_frames,
+            frame_ids=frame_ids,
+            timestamps=timestamps,
+            locations=locations,
+        )
+
+        return AssistantResponse(
+            answer=(
+                f"Between {window_label}, SkyGuard AI recorded {len(matched_frames)} frame(s), "
+                f"{len(matched_events)} event(s), and {len(matched_alerts)} alert(s)."
+            ),
+            evidence=evidence,
+            timestamps=timestamps,
+            locations=locations,
+            supporting_frame_ids=frame_ids,
+            confidence_or_uncertainty=f"Queried SQLite indexed timestamps for {start_iso} through {end_iso}.",
+            recommendation=(
+                matched_alerts[0]["recommended_action"]
+                if matched_alerts
+                else "No alerts triggered in that window; routine monitoring confirmed."
+            ),
+            tool_used="SecurityDataTools.search_frames",
+        )
+
+    def _handle_investigation_areas(self) -> AssistantResponse:
+        data = self.tools.get_most_suspicious_location()
+        ranked = data["ranked_locations"]
+        open_alerts = self.tools.search_alerts(status="open")
+        elevated = [r for r in ranked if r["risk_score"] > 0]
+
+        if not elevated and not open_alerts:
+            return AssistantResponse(
+                answer="No property zones currently require elevated investigation.",
+                evidence=[],
+                timestamps=[],
+                locations=[],
+                supporting_frame_ids=[],
+                confidence_or_uncertainty="Verified 0 open elevated alerts or suspicious events in SQLite.",
+                recommendation="Maintain scheduled routine drone patrols.",
+                tool_used="SecurityDataTools.get_most_suspicious_location",
+            )
+
+        evidence = [
+            f"{item['location']}: risk_score={item['risk_score']}, alerts={item['alert_count']}, frames={', '.join(item['frame_ids'])}"
+            for item in elevated[:5]
+        ]
+        all_fids: list[str] = []
+        all_ts: list[str] = []
+        for item in elevated:
+            for fid in item["frame_ids"]:
+                if fid not in all_fids:
+                    all_fids.append(fid)
+            all_ts.extend(item["timestamps"])
+
+        top_zones = [item["location"] for item in elevated[:3]]
+        self._update_context(
+            intent="investigation_areas",
+            tool="get_most_suspicious_location",
+            location=top_zones[0] if top_zones else None,
+            records=elevated,
+            frame_ids=all_fids,
+            timestamps=all_ts,
+            locations=[item["location"] for item in elevated],
+        )
+
+        return AssistantResponse(
+            answer=(
+                f"{len(elevated)} area(s) warrant further investigation, led by: {', '.join(top_zones)}."
+            ),
+            evidence=evidence,
+            timestamps=all_ts,
+            locations=[item["location"] for item in elevated],
+            supporting_frame_ids=all_fids,
+            confidence_or_uncertainty="Prioritized directly from open SQLite alert severities and suspicious event scores.",
+            recommendation=f"Inspect Security Alerts and dispatch perimeter checks starting with {top_zones[0]}.",
+            tool_used="SecurityDataTools.get_most_suspicious_location",
+        )
+
     # ------------------------------------------------------------------
     # Grounded Follow-Up Handlers
     # ------------------------------------------------------------------
-    def _handle_followup_location(self) -> AssistantResponse:
+    def _handle_followup_location(self, rank_top: bool = False) -> AssistantResponse:
         records = self.context.last_records
         if not records:
             return AssistantResponse(
@@ -898,19 +1182,28 @@ class SkyGuardAssistant:
                 tool_used="ConversationContext.followup_location",
             )
 
-        breakdown = ", ".join(f"{loc} ({cnt})" for loc, cnt in loc_counts.most_common())
+        ranked = loc_counts.most_common()
+        top_loc, top_cnt = ranked[0]
+        self.context.last_location = top_loc
+        breakdown = ", ".join(f"{loc} ({cnt})" for loc, cnt in ranked)
         evidence = [
             f"{loc}: {cnt} record(s) — frames: {', '.join(dict.fromkeys(r['frame_id'] for r in records if r.get('location') == loc and r.get('frame_id')))}"
-            for loc, cnt in loc_counts.most_common()
+            for loc, cnt in ranked
         ]
+        subj = self.context.last_object_type or "query"
+        answer = (
+            f"{top_loc} had the most {subj} observations ({top_cnt}): {breakdown}."
+            if rank_top
+            else f"Location breakdown for the previous {subj} results: {breakdown}."
+        )
         return AssistantResponse(
-            answer=f"Location breakdown for the previous {self.context.last_object_type or 'query'} results: {breakdown}.",
+            answer=answer,
             evidence=evidence,
             timestamps=self.context.last_timestamps,
-            locations=list(loc_counts.keys()),
+            locations=[loc for loc, _ in ranked],
             supporting_frame_ids=self.context.last_frame_ids,
             confidence_or_uncertainty="Computed strictly from the SQLite rows retrieved in the prior turn.",
-            recommendation="Ask 'What happened near <location>?' for full frame narratives.",
+            recommendation=f"Ask 'Were there any critical alerts there?' or 'What happened near {top_loc}?'",
             tool_used="ConversationContext.followup_location",
         )
 

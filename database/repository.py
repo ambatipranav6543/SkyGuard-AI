@@ -159,6 +159,12 @@ class SkyGuardRepository:
             cur = conn.execute("DELETE FROM frames WHERE frame_id = ?;", (frame_id,))
             return cur.rowcount > 0
 
+    def delete_frame_derived_records(self, frame_id: str) -> None:
+        """Remove prior detections and events for frame_id to keep re-ingestion idempotent."""
+        with self._connect() as conn:
+            conn.execute("DELETE FROM detections WHERE frame_id = ?;", (frame_id,))
+            conn.execute("DELETE FROM events WHERE frame_id = ?;", (frame_id,))
+
     # ------------------------------------------------------------------
     # Telemetry CRUD
     # ------------------------------------------------------------------
@@ -723,6 +729,129 @@ class SkyGuardRepository:
             normalized = mapping.get(sev, "Informational")
             breakdown[normalized] += int(row["c"])
         return breakdown
+
+    def search_events_by_time(self, start_time: str, end_time: str) -> list[dict[str, Any]]:
+        """Search events whose ISO timestamp falls inclusively within [start_time, end_time]."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM events
+                WHERE timestamp >= ? AND timestamp <= ?
+                ORDER BY timestamp ASC, event_id ASC;
+                """,
+                (start_time, end_time),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def search_multi_location_vehicles(self, min_locations: int = 2) -> list[dict[str, Any]]:
+        """Return identified vehicles observed across multiple distinct property locations."""
+        vehicle_types = ("car", "truck", "delivery_van", "vehicle", "van", "suv")
+        placeholders = ", ".join("?" for _ in vehicle_types)
+        params: list[Any] = [*vehicle_types, min_locations]
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT
+                    identifier,
+                    COUNT(DISTINCT location) AS location_count,
+                    COUNT(DISTINCT frame_id) AS sighting_count,
+                    MIN(timestamp) AS first_seen,
+                    MAX(timestamp) AS last_seen,
+                    GROUP_CONCAT(DISTINCT location) AS locations,
+                    GROUP_CONCAT(DISTINCT frame_id) AS frame_ids,
+                    GROUP_CONCAT(DISTINCT object_label) AS labels
+                FROM detections
+                WHERE LOWER(object_type) IN ({placeholders})
+                  AND identifier IS NOT NULL
+                  AND TRIM(identifier) != ''
+                GROUP BY identifier
+                HAVING COUNT(DISTINCT location) >= ?
+                ORDER BY location_count DESC, sighting_count DESC;
+                """,
+                params,
+            ).fetchall()
+        return [
+            {
+                "identifier": row["identifier"],
+                "location_count": int(row["location_count"]),
+                "sighting_count": int(row["sighting_count"]),
+                "first_seen": row["first_seen"],
+                "last_seen": row["last_seen"],
+                "locations": row["locations"].split(",") if row["locations"] else [],
+                "frame_ids": row["frame_ids"].split(",") if row["frame_ids"] else [],
+                "labels": row["labels"].split(",") if row["labels"] else [],
+            }
+            for row in rows
+        ]
+
+    def list_events_paginated(
+        self,
+        *,
+        location: str | None = None,
+        event_type: str | None = None,
+        severity: str | None = None,
+        start_time: str | None = None,
+        end_time: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Return paginated events and total matching row count."""
+        clauses: list[str] = []
+        params: list[Any] = []
+        if location:
+            clauses.append("LOWER(location) = LOWER(?)")
+            params.append(location)
+        if event_type:
+            clauses.append("LOWER(event_type) = LOWER(?)")
+            params.append(event_type)
+        if severity:
+            clauses.append("LOWER(severity) = LOWER(?)")
+            params.append(severity)
+        if start_time:
+            clauses.append("timestamp >= ?")
+            params.append(start_time)
+        if end_time:
+            clauses.append("timestamp <= ?")
+            params.append(end_time)
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._connect() as conn:
+            total = conn.execute(f"SELECT COUNT(*) AS c FROM events {where_sql};", params).fetchone()["c"]
+            rows = conn.execute(
+                f"SELECT * FROM events {where_sql} ORDER BY timestamp ASC, event_id ASC LIMIT ? OFFSET ?;",
+                [*params, limit, offset],
+            ).fetchall()
+        return {"items": [dict(r) for r in rows], "total": int(total)}
+
+    def list_alerts_paginated(
+        self,
+        *,
+        severity: str | None = None,
+        status: str | None = None,
+        location: str | None = None,
+        limit: int = 25,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Return paginated alerts and total matching row count."""
+        clauses: list[str] = []
+        params: list[Any] = []
+        if severity:
+            clauses.append("LOWER(severity) = LOWER(?)")
+            params.append(severity)
+        if status:
+            clauses.append("LOWER(status) = LOWER(?)")
+            params.append(status)
+        if location:
+            clauses.append("LOWER(location) = LOWER(?)")
+            params.append(location)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._connect() as conn:
+            total = conn.execute(f"SELECT COUNT(*) AS c FROM alerts {where_sql};", params).fetchone()["c"]
+            rows = conn.execute(
+                f"SELECT * FROM alerts {where_sql} ORDER BY timestamp DESC, alert_id DESC LIMIT ? OFFSET ?;",
+                [*params, limit, offset],
+            ).fetchall()
+        return {"items": [self._decode_alert(r) for r in rows], "total": int(total)}
 
     # ------------------------------------------------------------------
     # Row decoders

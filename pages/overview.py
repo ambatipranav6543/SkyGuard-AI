@@ -21,7 +21,7 @@ from ui.styles import (
 
 
 def _render_command_center(repo: SkyGuardRepository) -> None:
-    """Render live SQLite security posture, timeline, critical summary, and location activity."""
+    """Render live SQLite security posture, 6 KPIs, timeline, location activity, and incidents."""
     summary = repo.get_analytics_summary()
     sev_breakdown = repo.get_alert_severity_breakdown()
     events = repo.list_events(limit=500)
@@ -65,20 +65,24 @@ def _render_command_center(repo: SkyGuardRepository) -> None:
         unsafe_allow_html=True,
     )
 
-    c1, c2, c3, c4 = st.columns(4)
-    with c1:
+    # 6 Core SOC KPIs (2 clean rows of 3 for responsive desktop/laptop readability)
+    r1_c1, r1_c2, r1_c3 = st.columns(3)
+    with r1_c1:
         render_kpi_card("Total Frames Processed", summary["total_frames"], "Simulated patrol frames", THEME.accent_cyan)
-    with c2:
-        render_kpi_card("People Detected", summary["person_count"], "Person observation events", THEME.status_warning)
-    with c3:
-        render_kpi_card("Vehicles Detected", summary["vehicle_count"], "Cars, trucks & delivery vans", THEME.status_normal)
-    with c4:
-        render_kpi_card(
-            "Active Open Alerts",
-            summary["open_alerts"],
-            f"Critical: {sev_breakdown['Critical']} · High: {sev_breakdown['High']} · Medium: {sev_breakdown['Medium']}",
-            THEME.status_critical if summary["critical_alerts"] > 0 else THEME.status_normal,
-        )
+    with r1_c2:
+        render_kpi_card("Total Objects Detected", summary["total_objects"], "All classified detections", "#3B82F6")
+    with r1_c3:
+        render_kpi_card("People / Vehicles", f"{summary['person_count']} / {summary['vehicle_count']}", "Person vs. vehicle observations", THEME.status_normal)
+
+    st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
+
+    r2_c1, r2_c2, r2_c3 = st.columns(3)
+    with r2_c1:
+        render_kpi_card("Critical Alerts", sev_breakdown["Critical"], "Highest-priority incidents", THEME.status_critical if sev_breakdown["Critical"] else THEME.status_normal)
+    with r2_c2:
+        render_kpi_card("Active Open Alerts", summary["open_alerts"], f"High: {sev_breakdown['High']} · Medium: {sev_breakdown['Medium']} · Low: {sev_breakdown['Low']}", THEME.status_warning if summary["open_alerts"] else THEME.status_normal)
+    with r2_c3:
+        render_kpi_card("People Detected", summary["person_count"], f"Vehicles Detected: {summary['vehicle_count']}", THEME.accent_cyan)
 
     st.markdown("<div style='height:0.85rem;'></div>", unsafe_allow_html=True)
 
@@ -86,7 +90,7 @@ def _render_command_center(repo: SkyGuardRepository) -> None:
         st.info("No patrol events recorded yet. Use Live Monitoring or Reload 32-Frame Demo in the sidebar.")
         return
 
-    col_left, col_right = st.columns([1.45, 1.0])
+    col_left, col_right = st.columns([1.4, 1.0])
 
     with col_left:
         render_section_title("Patrol Activity Timeline", "Chronological events across property zones")
@@ -107,10 +111,10 @@ def _render_command_center(repo: SkyGuardRepository) -> None:
             hover_data=["frame_id", "event_type", "summary"],
         )
         fig.update_traces(marker=dict(size=10, line=dict(width=1, color="#070B14")))
-        fig.update_layout(height=320, xaxis_title="Timestamp", yaxis_title="Property Zone")
+        fig.update_layout(height=310, xaxis_title="Timestamp", yaxis_title="Property Zone")
         st.plotly_chart(style_plotly_figure(fig), width="stretch")
 
-        render_section_title("Location-Based Activity", "Patrol coverage & open alerts by zone")
+        render_section_title("Location-Based Activity", "Frames processed & alerts by zone")
         df_frames = pd.DataFrame(frames)
         zone_frames = df_frames.groupby("location").size().reset_index(name="frames")
         alert_counts_by_loc: dict[str, int] = {}
@@ -128,44 +132,47 @@ def _render_command_center(repo: SkyGuardRepository) -> None:
             color_continuous_scale=["#10B981", "#F59E0B", "#EF4444"],
             hover_data=["frames", "alerts"],
         )
-        fig_loc.update_layout(height=270, xaxis_title="Processed Frames", yaxis_title="")
+        fig_loc.update_layout(height=265, xaxis_title="Processed Frames", yaxis_title="")
         st.plotly_chart(style_plotly_figure(fig_loc), width="stretch")
 
     with col_right:
-        render_section_title("Critical Alert Summary", f"{len(open_critical)} open critical")
-        if not open_critical:
-            st.success("No open Critical alerts at this time.")
+        render_section_title("Important Alerts Requiring Attention", f"{len(open_critical) + len(open_elevated)} elevated open")
+        priority_alerts = [
+            a for a in open_alerts if a["severity"].lower() in {"critical", "high", "medium", "warning"}
+        ]
+        if not priority_alerts:
+            st.success("No open elevated alerts requiring attention.")
         else:
-            crit_zones = sorted({a["location"] for a in open_critical})
-            crit_rules = sorted({a["rule_name"] for a in open_critical})
-            st.markdown(
-                '<div class="soc-card" style="border-left: 3px solid #EF4444;">'
-                f'<div style="font-size:0.84rem; color:#F8FAFC;"><strong>Affected Zones:</strong> {html.escape(", ".join(crit_zones))}</div>'
-                f'<div style="font-size:0.82rem; color:#94A3B8; margin-top:4px;"><strong>Active Rules:</strong> <code>{html.escape(", ".join(crit_rules))}</code></div>'
-                f'<div style="font-size:0.8rem; color:#CBD5E1; margin-top:6px;">Latest: <strong>{html.escape(open_critical[0]["alert_id"])}</strong> — {html.escape(open_critical[0]["title"])}</div>'
-                "</div>",
-                unsafe_allow_html=True,
-            )
-
-        render_section_title("Recent Incidents", "Latest SQLite alerts")
-        if not alerts:
-            st.success("No security alerts triggered in the current dataset.")
-        else:
-            for alert in alerts[:5]:
+            for alert in priority_alerts[:4]:
                 frames_str = ", ".join(alert["supporting_frame_ids"])
+                border_col = THEME.status_critical if alert["severity"].lower() == "critical" else THEME.status_warning
                 st.markdown(
-                    '<div class="soc-card">'
+                    f'<div class="soc-card" style="border-left: 3px solid {border_col};">'
                     '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap;">'
                     f'<strong>{html.escape(alert["alert_id"])} · {html.escape(alert["location"])}</strong>'
                     f'<span>{severity_badge_html(alert["severity"])} {status_pill_html(alert["status"])}</span>'
                     "</div>"
-                    f'<div style="font-size:0.87rem; margin-top:0.35rem; color:{THEME.text_primary};">{html.escape(alert["title"])}</div>'
-                    f'<div style="font-size:0.76rem; margin-top:0.3rem; color:{THEME.text_muted};">'
+                    f'<div style="font-size:0.86rem; margin-top:0.3rem; color:{THEME.text_primary};">{html.escape(alert["title"])}</div>'
+                    f'<div style="font-size:0.75rem; margin-top:0.28rem; color:{THEME.text_muted};">'
                     f'{html.escape(alert["timestamp"])} · Frames: <code>{html.escape(frames_str)}</code>'
                     "</div>"
                     "</div>",
                     unsafe_allow_html=True,
                 )
+
+        render_section_title("Latest Security Events", "Most recent patrol logs")
+        for ev in events[-4:][::-1]:
+            st.markdown(
+                '<div class="soc-card" style="padding:0.7rem 0.95rem;">'
+                '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">'
+                f'<span style="font-size:0.82rem; font-weight:600; color:#F8FAFC;">{html.escape(ev["frame_id"])} · {html.escape(ev["location"])}</span>'
+                f'{severity_badge_html(ev["severity"])}'
+                "</div>"
+                f'<div style="font-size:0.8rem; color:#CBD5E1; margin-top:3px;">{html.escape(ev["summary"])}</div>'
+                f'<div style="font-size:0.72rem; color:#94A3B8; margin-top:2px;">{html.escape(ev["timestamp"])} · <code>{html.escape(ev["event_type"])}</code></div>'
+                "</div>",
+                unsafe_allow_html=True,
+            )
 
 
 def _render_project_architecture() -> None:
@@ -196,7 +203,7 @@ def _render_project_architecture() -> None:
         ("3. Context Engine", "Validates frame-telemetry alignment and separates Observation, Inference & Uncertainty."),
         ("4. Alert Engine", "Applies 5-level severity rules with cooldown windows and active-incident deduplication."),
         ("5. SQLite Index", "Persists 6 relational tables (frames, telemetry, detections, events, alerts, alert_frames) with 19 B-tree indexes."),
-        ("6. Grounded AI", "Intent planner + parameterized SQLite tools + follow-up memory + deterministic local fallback."),
+        ("6. Grounded AI", "Intent planner + 9 parameterized SQLite tools + multi-turn context + local fallback."),
     ]
     c_row1 = st.columns(3)
     c_row2 = st.columns(3)

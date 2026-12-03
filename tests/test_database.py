@@ -291,3 +291,76 @@ def test_alerts_crud_supporting_frames_and_append(repo: SkyGuardRepository) -> N
     assert summary["total_frames"] == 2
     assert summary["critical_alerts"] == 1
     assert summary["open_alerts"] == 0
+
+
+def test_pagination_time_search_and_multi_location_vehicles(repo: SkyGuardRepository) -> None:
+    repo.save_frame(_sample_frame("FRM-101", "2026-12-03T08:00:00", "Main Gate"))
+    repo.save_frame(_sample_frame("FRM-102", "2026-12-03T10:00:00", "Loading Dock South"))
+    repo.save_frame(_sample_frame("FRM-103", "2026-12-03T22:30:00", "Main Gate"))
+
+    repo.save_detections_batch(
+        [
+            {
+                "frame_id": "FRM-101",
+                "timestamp": "2026-12-03T08:00:00",
+                "location": "Main Gate",
+                "object_type": "truck",
+                "object_label": "blue truck",
+                "color": "blue",
+                "identifier": "KA-04-MN-8821",
+                "confidence": 0.94,
+            },
+            {
+                "frame_id": "FRM-102",
+                "timestamp": "2026-12-03T10:00:00",
+                "location": "Loading Dock South",
+                "object_type": "truck",
+                "object_label": "blue truck",
+                "color": "blue",
+                "identifier": "KA-04-MN-8821",
+                "confidence": 0.95,
+            },
+            {
+                "frame_id": "FRM-103",
+                "timestamp": "2026-12-03T22:30:00",
+                "location": "Main Gate",
+                "object_type": "car",
+                "object_label": "white car",
+                "color": "white",
+                "identifier": "KA-01-ZZ-9012",
+                "confidence": 0.91,
+            },
+        ]
+    )
+
+    for fid, ts, loc in (
+        ("FRM-101", "2026-12-03T08:00:00", "Main Gate"),
+        ("FRM-102", "2026-12-03T10:00:00", "Loading Dock South"),
+        ("FRM-103", "2026-12-03T22:30:00", "Main Gate"),
+    ):
+        repo.save_event(
+            {
+                "frame_id": fid,
+                "timestamp": ts,
+                "location": loc,
+                "event_type": "vehicle_entry",
+                "severity": "normal",
+                "summary": f"Event at {loc}",
+                "observation_notes": "Observed vehicle.",
+                "confidence": 0.92,
+            }
+        )
+
+    multi = repo.search_multi_location_vehicles(min_locations=2)
+    assert len(multi) == 1
+    assert multi[0]["identifier"] == "KA-04-MN-8821"
+    assert multi[0]["location_count"] == 2
+
+    night_evs = repo.search_events_by_time("2026-12-03T22:00:00", "2026-12-03T23:59:59")
+    assert [e["frame_id"] for e in night_evs] == ["FRM-103"]
+
+    page1 = repo.list_events_paginated(limit=2, offset=0)
+    page2 = repo.list_events_paginated(limit=2, offset=2)
+    assert page1["total"] == 3
+    assert [e["frame_id"] for e in page1["items"]] == ["FRM-101", "FRM-102"]
+    assert [e["frame_id"] for e in page2["items"]] == ["FRM-103"]

@@ -220,3 +220,23 @@ def test_full_patrol_ingestion_into_sqlite(
     repeated = repo.search_repeated_vehicle_observations(min_sightings=2)
     identifiers = {r["identifier"] for r in repeated}
     assert {"KA-04-MN-8821", "DLV-204"}.issubset(identifiers)
+
+
+def test_idempotent_reingestion_and_association_levels(
+    engine: ContextReasoningEngine,
+    repo: SkyGuardRepository,
+) -> None:
+    packets = generate_simulated_patrol(limit=4)
+    engine.ingest_patrol(packets)
+    counts_first = repo.get_table_counts()
+
+    # Re-ingesting the same frames must NOT create duplicate detections or events
+    engine.reset_context()
+    engine.ingest_patrol(packets)
+    counts_second = repo.get_table_counts()
+    assert counts_second == counts_first
+
+    # Verify explicit association_level annotation on loitering frame FRM-003
+    frm3_events = repo.get_events_for_frame("FRM-003")
+    assert len(frm3_events) == 1
+    assert "[Association: repeated_observation]" in (frm3_events[0]["inference_notes"] or "")

@@ -7,6 +7,7 @@ import time
 
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 from config import THEME
@@ -24,14 +25,13 @@ def render(repo: SkyGuardRepository) -> None:
     """Render the Live Monitoring simulation console and telemetry dashboard."""
     render_page_header(
         "Live Drone Patrol Monitoring",
-        "Simulated autonomous patrol stream with real-time GPS telemetry, altitude tracking, and SQLite ingestion.",
+        "Simulated autonomous patrol stream with real-time GPS telemetry, flight path, and SQLite ingestion.",
     )
 
     total_scenarios = len(generate_simulated_patrol())
     cursor = int(st.session_state.get("patrol_cursor", repo.get_table_counts()["frames"]))
     running = bool(st.session_state.get("patrol_running", False))
 
-    # Patrol Command Controls
     ctrl1, ctrl2, ctrl3, ctrl4, ctrl5 = st.columns([1.15, 1.15, 1.2, 1.3, 1.4])
     with ctrl1:
         if st.button("Start Patrol", width="stretch", type="primary", disabled=running):
@@ -79,7 +79,7 @@ def render(repo: SkyGuardRepository) -> None:
     with k1:
         mode = latest_tel["flight_mode"] if latest_tel else "DOCKED_STANDBY"
         render_kpi_card(
-            "Drone Status",
+            "Drone Status & Mode",
             "PATROLLING" if running else mode,
             latest_tel["drone_id"] if latest_tel else "SKYGUARD-DRONE-01",
             THEME.status_normal if latest_tel else THEME.text_muted,
@@ -103,7 +103,7 @@ def render(repo: SkyGuardRepository) -> None:
         bat_text = f"{latest_tel['battery_pct']:.1f}%" if latest_tel else "100.0%"
         bat_color = THEME.status_normal if not latest_tel or latest_tel["battery_pct"] > 30 else THEME.status_warning
         render_kpi_card(
-            "Battery Level",
+            "Battery & Sync Time",
             bat_text,
             latest_tel["timestamp"] if latest_tel else "Ready at dock",
             bat_color,
@@ -116,7 +116,7 @@ def render(repo: SkyGuardRepository) -> None:
     else:
         col_a, col_b = st.columns([1.2, 1.0])
         with col_a:
-            render_section_title("Current GPS Coordinates & Flight Path", "Simulated drone telemetry")
+            render_section_title("GPS Coordinates & Flight Path", "Simulated drone trajectory")
             df_tel = pd.DataFrame(telemetry_rows)
             fig = px.scatter(
                 df_tel,
@@ -127,12 +127,26 @@ def render(repo: SkyGuardRepository) -> None:
                 hover_data=["location", "timestamp", "flight_mode", "battery_pct"],
                 color_continuous_scale="Tealgrn",
             )
-            fig.update_traces(textposition="top center", marker=dict(size=10, line=dict(width=1, color="#070B14")))
+            fig.add_trace(
+                go.Scatter(
+                    x=df_tel["longitude"],
+                    y=df_tel["latitude"],
+                    mode="lines",
+                    line=dict(color="rgba(56, 189, 248, 0.38)", width=1.6, dash="dot"),
+                    name="Flight Path",
+                    hoverinfo="skip",
+                )
+            )
+            fig.update_traces(
+                selector=dict(mode="markers+text"),
+                textposition="top center",
+                marker=dict(size=10, line=dict(width=1, color="#070B14")),
+            )
             fig.update_layout(height=360, xaxis_title="Longitude", yaxis_title="Latitude")
             st.plotly_chart(style_plotly_figure(fig), width="stretch")
 
         with col_b:
-            render_section_title("Latest Processed Frame", "Real-time perception summary")
+            render_section_title("Latest Processed Frame", "Simulated perception")
             if latest_frame:
                 gps_line = (
                     f"GPS: {latest_tel['latitude']:.5f}, {latest_tel['longitude']:.5f} · Alt: {latest_tel['altitude_m']:.1f} m"

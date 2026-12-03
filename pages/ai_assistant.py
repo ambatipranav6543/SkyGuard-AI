@@ -14,10 +14,10 @@ from ui.styles import render_page_header, render_section_title, status_pill_html
 SAMPLE_PROMPTS = [
     "What objects were detected?",
     "Show all truck events.",
-    "Which location had the most truck observations?",
+    "Which vehicles appeared at multiple locations?",
     "Were there any midnight alerts?",
-    "Which location had the most suspicious activity?",
-    "Summarize the monitoring session.",
+    "What happened between 10 PM and midnight?",
+    "Which areas require further investigation?",
 ]
 
 
@@ -39,7 +39,7 @@ def render(repo: SkyGuardRepository) -> None:
     mode_sub = (
         "Optional API key detected; verified SQLite evidence remains separated from AI synthesis."
         if is_llm
-        else "No external API key required — deterministic SQLite-grounded reasoning is active."
+        else "No external API key required — deterministic SQLite-grounded tool reasoning is active."
     )
     pill = status_pill_html("Active" if is_llm else "Connected")
 
@@ -68,7 +68,7 @@ def render(repo: SkyGuardRepository) -> None:
             "Questions will accurately report zero records without fabricating events."
         )
 
-    render_section_title("Quick Question Suggestions", "Click to run immediately")
+    render_section_title("Quick Question Suggestions", "Supports follow-ups like 'Which location had the most?' and 'Were there any critical alerts there?'")
     btn_cols = st.columns(3)
     queued_prompt: str | None = None
     for idx, prompt in enumerate(SAMPLE_PROMPTS):
@@ -83,7 +83,7 @@ def render(repo: SkyGuardRepository) -> None:
             st.markdown(entry["content"])
 
     user_prompt = st.chat_input(
-        "Ask SkyGuard AI about trucks, people, midnight alerts, locations, or follow-ups (e.g., 'Which location?')"
+        "Ask SkyGuard AI about trucks, people, time windows, alerts, or follow-ups (e.g., 'Which location had the most?')"
     )
     active_prompt = queued_prompt or user_prompt
 
@@ -92,8 +92,9 @@ def render(repo: SkyGuardRepository) -> None:
         with st.chat_message("user"):
             st.markdown(active_prompt)
 
-        response = assistant.ask(active_prompt)
-        formatted = response.format_markdown()
-        st.session_state["chat_history"].append({"role": "assistant", "content": formatted})
         with st.chat_message("assistant"):
+            with st.spinner("Retrieving and analyzing SQLite security evidence..."):
+                response = assistant.ask(active_prompt)
+                formatted = response.format_markdown()
+            st.session_state["chat_history"].append({"role": "assistant", "content": formatted})
             st.markdown(formatted)

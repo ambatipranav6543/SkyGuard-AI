@@ -300,3 +300,161 @@ class SecurityDataTools:
             "repeated_vehicles": repeated,
             "frame_ids": [f["frame_id"] for f in frames],
         }
+
+    # ------------------------------------------------------------------
+    # Standardized Reusable Agent Tools
+    # ------------------------------------------------------------------
+    def search_frames(
+        self,
+        *,
+        start_time: str | None = None,
+        end_time: str | None = None,
+        location: str | None = None,
+        object_type: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        """Search frames by time range, object type, and/or location."""
+        if object_type:
+            frames = self.repo.search_frames_by_object_type(object_type)
+        elif start_time and end_time:
+            frames = self.repo.search_frames_by_time(start_time, end_time)
+        else:
+            frames = self.repo.list_frames(limit=limit)
+
+        results: list[dict[str, Any]] = []
+        for f in frames:
+            if start_time and f["timestamp"] < start_time:
+                continue
+            if end_time and f["timestamp"] > end_time:
+                continue
+            if location and location.lower() not in f["location"].lower():
+                continue
+            results.append(f)
+            if len(results) >= limit:
+                break
+        return results
+
+    def search_detections(
+        self,
+        *,
+        object_type: str | None = None,
+        color: str | None = None,
+        location: str | None = None,
+        identifier: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Search detections with optional object type, color, location, or identifier."""
+        rows = self.repo.list_detections(object_type=object_type, limit=1000)
+        matched: list[dict[str, Any]] = []
+        for row in rows:
+            if color and (row.get("color") or "").lower() != color.lower():
+                continue
+            if location and location.lower() not in row["location"].lower():
+                continue
+            if identifier and (row.get("identifier") or "").upper() != identifier.upper():
+                continue
+            matched.append(row)
+        return matched
+
+    def search_events(
+        self,
+        *,
+        location: str | None = None,
+        event_type: str | None = None,
+        severity: str | None = None,
+        start_time: str | None = None,
+        end_time: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        """Search SQLite events with optional location, type, severity, and time filters."""
+        return self.repo.list_events_paginated(
+            location=location,
+            event_type=event_type,
+            severity=severity,
+            start_time=start_time,
+            end_time=end_time,
+            limit=limit,
+            offset=0,
+        )["items"]
+
+    def search_alerts(
+        self,
+        *,
+        severity: str | None = None,
+        status: str | None = None,
+        location: str | None = None,
+        alert_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Search alerts filtered by severity, status, location, or alert_id."""
+        if alert_id:
+            item = self.repo.get_alert(alert_id.upper())
+            return [item] if item else []
+        return self.repo.list_alerts(severity=severity, status=status, location=location, limit=200)
+
+    def get_location_activity(self, location: str) -> dict[str, Any]:
+        """Alias for query_location_activity()."""
+        return self.query_location_activity(location)
+
+    def get_vehicle_history(
+        self,
+        *,
+        identifier: str | None = None,
+        multi_location_only: bool = False,
+    ) -> dict[str, Any]:
+        """Retrieve repeated vehicle history or multi-location vehicle appearances."""
+        if multi_location_only:
+            vehicles = self.repo.search_multi_location_vehicles(min_locations=2)
+        elif identifier:
+            vehicles = self.repo.search_repeated_vehicle_observations(min_sightings=1, identifier=identifier)
+        else:
+            vehicles = self.repo.search_repeated_vehicle_observations(
+                min_sightings=self.config.repeated_vehicle_threshold
+            )
+
+        frame_ids: list[str] = []
+        locations: list[str] = []
+        timestamps: list[str] = []
+        for v in vehicles:
+            for fid in v["frame_ids"]:
+                if fid not in frame_ids:
+                    frame_ids.append(fid)
+            for loc in v["locations"]:
+                if loc not in locations:
+                    locations.append(loc)
+            timestamps.extend([v["first_seen"], v["last_seen"]])
+
+        return {
+            "vehicles": vehicles,
+            "frame_ids": frame_ids,
+            "locations": locations,
+            "timestamps": timestamps,
+        }
+
+    def get_telemetry(
+        self,
+        *,
+        frame_id: str | None = None,
+        frame_ids: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Retrieve telemetry rows for a frame_id, list of frame_ids, or all frames."""
+        if frame_id:
+            row = self.repo.get_telemetry_for_frame(frame_id)
+            return [row] if row else []
+        if frame_ids:
+            rows = [self.repo.get_telemetry_for_frame(fid) for fid in frame_ids]
+            return [r for r in rows if r is not None]
+        return self.repo.list_telemetry(limit=500)
+
+    def get_alert_evidence(self, alert_id: str) -> dict[str, Any]:
+        """Retrieve alert metadata, supporting frames, and aligned telemetry for alert_id."""
+        alert = self.repo.get_alert(alert_id.upper())
+        if not alert:
+            return {"alert": None, "frame_ids": [], "frames": [], "telemetry": []}
+        frames = self.repo.get_supporting_frame_records_for_alert(alert["alert_id"])
+        frame_ids = [f["frame_id"] for f in frames]
+        telemetry = self.get_telemetry(frame_ids=frame_ids)
+        return {
+            "alert": alert,
+            "frame_ids": frame_ids,
+            "frames": frames,
+            "telemetry": telemetry,
+        }

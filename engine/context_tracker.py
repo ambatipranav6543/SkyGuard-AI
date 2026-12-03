@@ -88,11 +88,12 @@ class ContextReasoningEngine:
             base_confidence=confidence,
         )
 
-        # Persist aligned frame classification, telemetry, detections, and event
+        # Persist aligned frame classification, telemetry, detections, and event idempotently
         frame_to_save = dict(frame)
         frame_to_save["event_classification"] = event["event_type"]
         self.repo.save_frame(frame_to_save)
         self.repo.save_telemetry(telemetry)
+        self.repo.delete_frame_derived_records(frame_id)
         self.repo.save_detections_batch(detections)
         event_id = self.repo.save_event(event)
         event["event_id"] = event_id
@@ -211,6 +212,9 @@ class ContextReasoningEngine:
         # Track vehicles conservatively (Observation vs Inference vs Uncertainty)
         vehicle_dets = [d for d in detections if d["object_type"] in _VEHICLE_TYPES]
         confirmed_repeat = False
+        association_level = "single_observation"
+        if is_loitering:
+            association_level = "repeated_observation"
 
         for vdet in vehicle_dets:
             ident = vdet.get("identifier")
@@ -222,20 +226,28 @@ class ContextReasoningEngine:
                 sighting_count = len(self._confirmed_vehicles[ident])
                 if sighting_count >= self.config.repeated_vehicle_threshold:
                     confirmed_repeat = True
+                    association_level = "confirmed_repeated_vehicle_identity"
+                    vdet.setdefault("attributes", {})["association_level"] = association_level
                     prev_frames = ", ".join(s["frame_id"] for s in self._confirmed_vehicles[ident])
                     inferences.append(
                         f"Identifier {ident} verified across {sighting_count} sightings ({prev_frames}) -> confirmed repeated vehicle."
                     )
+                else:
+                    vdet.setdefault("attributes", {})["association_level"] = "single_observation"
             else:
                 sig = (vdet["object_type"], vdet.get("color"))
                 prior = self._unidentified_vehicles[sig]
                 if prior:
+                    if association_level == "single_observation":
+                        association_level = "uncertain_association"
+                    vdet.setdefault("attributes", {})["association_level"] = "uncertain_association"
                     prior_frames = ", ".join(p["frame_id"] for p in prior)
                     uncertainties.append(
                         f"Saw an unidentified {vdet['object_label']} similar in color/type to prior sighting(s) "
                         f"({prior_frames}), but no plate/fleet ID is visible; cannot assume it is the same physical vehicle."
                     )
                 else:
+                    vdet.setdefault("attributes", {})["association_level"] = "single_observation"
                     uncertainties.append(
                         f"No license plate or fleet ID observed for {vdet['object_label']}; re-identification uncertain."
                     )
@@ -286,7 +298,11 @@ class ContextReasoningEngine:
             "severity": severity,
             "summary": summary,
             "observation_notes": " ".join(observations),
-            "inference_notes": " ".join(inferences) if inferences else "Routine observation; no elevated inference.",
+            "inference_notes": (
+                f"{' '.join(inferences)} [Association: {association_level}]"
+                if inferences
+                else f"Routine observation; no elevated inference. [Association: {association_level}]"
+            ),
             "uncertainty_notes": " ".join(uncertainties) if uncertainties else "No major identification uncertainty.",
             "related_identifier": related_identifier,
             "confidence": round(base_confidence, 3),

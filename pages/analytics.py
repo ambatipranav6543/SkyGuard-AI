@@ -12,10 +12,10 @@ from ui.styles import render_kpi_card, render_page_header, render_section_title,
 
 
 def render(repo: SkyGuardRepository) -> None:
-    """Render interactive Plotly analytics for detections, hotspots, and alert severity."""
+    """Render interactive Plotly analytics for detections, hotspots, and incident trends."""
     render_page_header(
         "Security Analytics",
-        "Interactive metrics across patrol hours, object classifications, location hotspots, and alert severities.",
+        "Interactive security intelligence across patrol hours, people vs. vehicles, hotspots, and alert trends.",
     )
 
     frames = repo.list_frames(limit=1000)
@@ -86,7 +86,7 @@ def render(repo: SkyGuardRepository) -> None:
             title="Patrol Activity Trend by Hour",
         )
         fig_trend.update_traces(line_color=THEME.accent_cyan, fillcolor="rgba(56, 189, 248, 0.16)")
-        fig_trend.update_layout(height=320, xaxis_title="Hour of Day", yaxis_title="Frames Processed")
+        fig_trend.update_layout(height=310, xaxis_title="Hour of Day", yaxis_title="Frames Processed")
         st.plotly_chart(style_plotly_figure(fig_trend), width="stretch")
 
     with col2:
@@ -98,9 +98,9 @@ def render(repo: SkyGuardRepository) -> None:
                 x="object_type",
                 y="count",
                 color="object_type",
-                title="Vehicle & Person Detections by Class",
+                title="Vehicle & Person Classification Breakdown",
             )
-            fig_obj.update_layout(height=320, showlegend=False, xaxis_title="Object Class", yaxis_title="Detections")
+            fig_obj.update_layout(height=310, showlegend=False, xaxis_title="Object Class", yaxis_title="Detections")
             st.plotly_chart(style_plotly_figure(fig_obj), width="stretch")
         else:
             st.info("No object detections in the selected filter range.")
@@ -127,7 +127,7 @@ def render(repo: SkyGuardRepository) -> None:
             },
             title="Alert Severity Distribution",
         )
-        fig_sev.update_layout(height=320, showlegend=False, xaxis_title="Severity", yaxis_title="Alerts")
+        fig_sev.update_layout(height=310, showlegend=False, xaxis_title="Severity", yaxis_title="Alerts")
         st.plotly_chart(style_plotly_figure(fig_sev), width="stretch")
 
     with col4:
@@ -146,11 +146,57 @@ def render(repo: SkyGuardRepository) -> None:
             color_continuous_scale=["#10B981", "#F59E0B", "#EF4444"],
             title="Location Hotspots & Patrol Coverage",
         )
-        fig_loc.update_layout(height=320, xaxis_title="Frames Processed", yaxis_title="Property Zone")
+        fig_loc.update_layout(height=310, xaxis_title="Frames Processed", yaxis_title="Property Zone")
         st.plotly_chart(style_plotly_figure(fig_loc), width="stretch")
 
-    render_section_title("Confirmed Repeated Vehicle Summary", "Verified identifiers only")
-    if not repeated:
-        st.caption("No repeated vehicle identifiers logged.")
-    else:
-        st.dataframe(pd.DataFrame(repeated), width="stretch", hide_index=True)
+    col5, col6 = st.columns(2)
+    with col5:
+        df_pv = pd.DataFrame({"Category": ["People", "Vehicles"], "Count": [person_cnt, vehicle_cnt]})
+        fig_pv = px.pie(
+            df_pv,
+            names="Category",
+            values="Count",
+            hole=0.45,
+            color="Category",
+            color_discrete_map={"People": THEME.status_warning, "Vehicles": THEME.accent_cyan},
+            title="People vs. Vehicle Detections",
+        )
+        fig_pv.update_layout(height=290)
+        st.plotly_chart(style_plotly_figure(fig_pv), width="stretch")
+
+    with col6:
+        if filtered_alerts:
+            df_al = pd.DataFrame(filtered_alerts)
+            df_al["hour"] = df_al["timestamp"].str.slice(11, 13).astype(int)
+            crit_hourly = df_al.groupby(["hour", "severity"]).size().reset_index(name="alerts")
+            fig_ct = px.bar(
+                crit_hourly,
+                x="hour",
+                y="alerts",
+                color="severity",
+                color_discrete_map={
+                    "Critical": THEME.status_critical,
+                    "High": "#FB923C",
+                    "Medium": THEME.status_warning,
+                    "Low": THEME.accent_cyan,
+                    "Informational": THEME.status_normal,
+                },
+                title="Incident & Critical Alert Trend by Hour",
+            )
+            fig_ct.update_layout(height=290, xaxis_title="Hour of Day", yaxis_title="Alerts Triggered")
+            st.plotly_chart(style_plotly_figure(fig_ct), width="stretch")
+        else:
+            st.info("No alerts in the selected hour/location filter.")
+
+    tab_rep, tab_multi = st.tabs(["Confirmed Repeated Vehicles", "Multi-Location Vehicles"])
+    with tab_rep:
+        if not repeated:
+            st.caption("No repeated vehicle identifiers logged.")
+        else:
+            st.dataframe(pd.DataFrame(repeated), width="stretch", hide_index=True)
+    with tab_multi:
+        multi_loc = repo.search_multi_location_vehicles(min_locations=2)
+        if not multi_loc:
+            st.caption("No verified vehicles observed across multiple distinct locations.")
+        else:
+            st.dataframe(pd.DataFrame(multi_loc), width="stretch", hide_index=True)

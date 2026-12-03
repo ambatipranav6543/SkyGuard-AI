@@ -1,8 +1,10 @@
 # SkyGuard AI — Hiring Assignment Engineering Report
 
-**Role:** FlytBase Agentic AI Engineer Hiring Assignment  
-**Project:** SkyGuard AI (Agentic Drone Security Analyst)  
-**Date:** December 2026
+**Role:** FlytBase Agentic AI Engineer Hiring Assignment<br/>
+**Project:** SkyGuard AI (Agentic Drone Security Analyst)<br/>
+**Developer:** Ambati Ganga Siva Sai Pranav<br/>
+**Repository:** https://github.com/ambatipranav6543/SkyGuard-AI<br/>
+**Live Demo:** https://skyguard-ai-pranav.streamlit.app/
 
 ---
 
@@ -29,8 +31,8 @@ In `engine/context_tracker.py`, `ContextReasoningEngine._validate_telemetry_asso
 
 ### How the Agent Retrieves Database Evidence
 `SkyGuardAssistant` (`agents/security_assistant.py`) follows a **tool-first architecture**:
-1. Identify intent (`IntentClassifier` + `ConversationContext` for follow-ups such as *"Which location?"* or *"Why was this alert generated?"*).
-2. Dispatch to parameterized methods in `SecurityDataTools` (`agents/tools.py`). **No LLM-generated SQL is ever executed.**
+1. Identify intent (`_identify_intent` + `ConversationContext` for 3-turn follow-ups such as *"Show all truck events."* → *"Which location had the most?"* → *"Were there any critical alerts there?"* plus natural-language time ranges like *"between 10 PM and midnight"*).
+2. Dispatch to 9 standardized parameterized methods in `SecurityDataTools` (`search_frames`, `search_detections`, `search_events`, `search_alerts`, `get_location_activity`, `get_vehicle_history`, `get_telemetry`, `get_monitoring_summary`, `get_alert_evidence`). **No LLM-generated SQL is ever executed.**
 3. Return structured responses citing exact timestamps, locations, supporting frame IDs (`FRM-...`), confidence/uncertainty, and recommended actions.
 4. Works 100% locally without API keys; optional `OPENAI_API_KEY` or `GEMINI_API_KEY` only summarizes already-verified SQLite JSON.
 
@@ -63,9 +65,9 @@ Running `run_patrol_pipeline()` over the 32 simulated frames (`FRM-001`–`FRM-0
 
 ## 4. Verification Summary
 
-- **Automated Test Suite (`python -m pytest -v`):** **34 passed, 0 failed, 0 warnings** across database, engine, alert, assistant, and Streamlit `AppTest` dashboard suites.
-- **Live Browser Verification (Headless Edge + Playwright against `streamlit run app.py`):** Verified all 8 pages rendered with 0 exceptions, Live Monitoring `Reset -> Step +1 -> Ingest All 32 Frames`, Security Alerts rendering (`ALT-0001`), and live AI Assistant SQLite queries (`FRM-009` citation).
-- **Bug Caught & Fixed During Final Audit:** Fixed unclosed SQLite handle in `init_database()` (`database/schema.py`) discovered on Windows `TemporaryDirectory` cleanup, added empty-filter guard on `Analytics`, replaced `assert` checks in `alert_engine.py` with explicit `RuntimeError`, and added safe `st.secrets` fallback in `config.py`.
+- **Automated Test Suite (`python -m pytest -v`):** **39 passed, 0 failed, 0 warnings** across database (7), engine (8), alert (7), assistant (11), and Streamlit `AppTest` dashboard (6) suites.
+- **Live Browser Verification (Headless Edge + Playwright against `streamlit run app.py`):** Verified all 8 redesigned SOC pages + `Project Architecture & Spec` tab, Live Monitoring `Reset -> Start -> Stop -> Ingest All 32 -> Refresh`, Event Logs pagination & filters, Security Alerts deduplication & evidence inspection, Frame Explorer, 6 Analytics Plotly charts, 5 live AI Assistant queries (including 3-turn follow-up memory & time-window filtering), System Health diagnostics, and mobile viewport responsiveness (`390x844`, `0px` horizontal overflow) with `0` console/page errors.
+- **Engineering Hardening Completed:** Added idempotent frame re-ingestion (`delete_frame_derived_records`), explicit cross-frame association levels (`single_observation`, `repeated_observation`, `confirmed_repeated_vehicle_identity`, `uncertain_association`), paginated SQLite queries, and glassmorphic dark-navy SOC UI components.
 
 ---
 

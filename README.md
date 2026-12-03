@@ -1,7 +1,9 @@
 # SkyGuard AI — Agentic Drone Security Analyst
 
-> **FlytBase Agentic AI Engineer Hiring Assignment**  
-> An intelligent, SQLite-grounded commercial property security operations prototype combining simulated autonomous drone telemetry, multi-frame detection & reasoning, configurable alert deduplication, an evidence-backed Agentic AI Security Assistant, and an 8-page dark SOC Streamlit dashboard.
+> **FlytBase Agentic AI Engineer Hiring Assignment**<br/>
+> **Live Demo:** https://skyguard-ai-pranav.streamlit.app/ | **GitHub:** https://github.com/ambatipranav6543/SkyGuard-AI | **Developer:** Ambati Ganga Siva Sai Pranav
+>
+> An enterprise-styled, SQLite-grounded commercial property security operations platform combining simulated autonomous drone telemetry, multi-frame detection & reasoning, deduplicated alert rules, an evidence-backed Agentic AI Security Assistant, and an 8-page dark SOC Streamlit dashboard.
 
 ---
 
@@ -23,9 +25,9 @@ Commercial and industrial facilities increasingly rely on docked autonomous dron
 - **32-Frame 24-Hour Drone Patrol Simulator (`simulator/drone_simulator.py`):** Covers normal daytime operations, blue trucks, delivery vans/trucks, people, midnight gate loitering (`FRM-002`–`FRM-004`, `FRM-031`–`FRM-032`), unauthorized restricted-zone entries (`Server Annex`, `Fuel Depot`, `Restricted Perimeter West`), verified repeated vehicles (`KA-04-MN-8821`, `DLV-204`), unverified lookalike vehicles with obscured plates, and an emergency hazard (`FRM-022`).
 - **Modular Detection & Context Engine (`engine/detector.py`, `engine/context_tracker.py`):** Negation-aware extraction of object types, colors, license plates/fleet IDs, clothing, carried items, and behaviors; strict frame-to-telemetry validation; and Observation / Inference / Uncertainty separation.
 - **Configurable Alert Engine (`engine/alert_engine.py`, `config.py`):** 5-level severity scale (`Critical`, `High`, `Medium`, `Low`, `Informational`), configurable thresholds and keywords in `SecurityConfig`, supporting frame traceability (`alert_frames`), and duplicate alert prevention via cooldown windows and incident resolution.
-- **Indexed SQLite Persistence (`database/schema.py`, `database/repository.py`):** 5 core tables (`frames`, `telemetry`, `detections`, `events`, `alerts`) plus normalized `alert_frames` join table and 19 `idx_*` B-tree indexes.
-- **SQLite-Grounded Agentic AI Assistant (`agents/tools.py`, `agents/security_assistant.py`):** Intent identification -> parameterized query tools -> conversation context for follow-ups -> local deterministic synthesis + optional `OPENAI_API_KEY` / `GEMINI_API_KEY` interpretation.
-- **8-Page Dark SOC Dashboard (`app.py`, `pages/`):** Overview, Live Monitoring, Event Logs, Security Alerts, Frame Explorer, AI Security Assistant, Analytics, and System Health.
+- **Indexed SQLite Persistence & Pagination (`database/schema.py`, `database/repository.py`):** 5 core tables (`frames`, `telemetry`, `detections`, `events`, `alerts`) plus normalized `alert_frames` join table, 19 `idx_*` B-tree indexes, paginated query helpers, multi-location vehicle SQL, and idempotent re-ingestion (`delete_frame_derived_records`).
+- **SQLite-Grounded Agentic AI Assistant (`agents/tools.py`, `agents/security_assistant.py`):** Intent identification -> 9 standardized parameterized query tools (`search_frames`, `search_detections`, `search_events`, `search_alerts`, `get_location_activity`, `get_vehicle_history`, `get_telemetry`, `get_monitoring_summary`, `get_alert_evidence`) -> multi-turn `ConversationContext` (e.g., `"Show all truck events."` → `"Which location had the most?"` → `"Were there any critical alerts there?"`) -> natural-language time-range parsing (`"between 10 PM and midnight"`) -> local deterministic fallback + optional `OPENAI_API_KEY` / `GEMINI_API_KEY`.
+- **Enterprise Dark SOC 8-Page Dashboard (`app.py`, `pages/`, `ui/`):** Glassmorphic dark-navy UI across Overview (Command Center + Project Architecture & Spec tab), Live Monitoring (with flight-path trajectory), Event Logs (time/object filters + pagination + epistemic inspector), Security Alerts (deduplication indicators, audit history, Acknowledge/Resolve), Frame Explorer, AI Security Assistant, Analytics (6 interactive Plotly charts), and System Health.
 
 ---
 
@@ -147,15 +149,15 @@ SkyGuard-AI/
 
 ## 8. Test Cases & Actual Results
 
-All **34 automated tests** across 5 test modules pass with **0 failures** and **0 warnings**:
+All **39 automated tests** across 5 test modules pass with **0 failures** and **0 warnings**:
 
-- `tests/test_database.py` (6 tests): Schema/index creation, empty DB handling, frame/telemetry CRUD + cascades, time/object/location searches, conservative vehicle query, alert frame linking.
-- `tests/test_engine.py` (7 tests): 32-frame patrol generation, blue truck & person detection + negation handling, telemetry timestamp validation, midnight loitering & restricted zones, conservative vehicle correlation, full SQLite ingestion.
+- `tests/test_database.py` (7 tests): Schema/index creation, empty DB handling, frame/telemetry CRUD + cascades, time/object/location searches, conservative vehicle query, alert frame linking, pagination, time-range search, and multi-location vehicle queries.
+- `tests/test_engine.py` (8 tests): 32-frame patrol generation, blue truck & person detection + negation handling, telemetry timestamp validation, midnight loitering & restricted zones, conservative vehicle correlation, full SQLite ingestion, idempotent re-ingestion, and cross-frame association levels.
 - `tests/test_alerts.py` (7 tests): Configurable midnight loitering, restricted zones, normal activity zero-false-alerts, confirmed vs. unverified repeated vehicles, cooldown & resolved-incident reopening, evidence linking, 5 severity levels, 32-frame pipeline.
-- `tests/test_assistant.py` (8 tests): Object/person counts, truck/repeated vehicle queries, midnight & critical alerts + explanation, location & hotspot queries, multi-turn follow-ups (`"Which location?"`), summary formatting, empty DB honesty, out-of-scope refusal.
+- `tests/test_assistant.py` (11 tests): Object/person counts, truck/repeated/multi-location vehicle queries, midnight & critical alerts + evidence/explanation, location/hotspot/investigation queries, 10 PM–midnight time window, 3-turn contextual follow-up chain, standardized reusable tools, summary formatting, empty DB honesty, out-of-scope refusal.
 - `tests/test_dashboard.py` (6 tests): Single-seed non-duplication, all 8 pages rendering without exceptions, empty-DB resilience across all 8 pages, Live Monitoring step simulation, AI Assistant chat + follow-up, Alert Acknowledge SQLite update.
 
-Additionally, live headless Microsoft Edge verification against `streamlit run app.py` confirmed all 8 pages, Live Monitoring controls, Security Alerts, and AI Assistant rendered with `0` browser exceptions and clean server logs.
+Additionally, live headless Microsoft Edge verification against `streamlit run app.py` confirmed all 8 pages, `Project Architecture & Spec` tab, Live Monitoring controls, Event Logs pagination, Security Alerts, Frame Explorer, Analytics (6 Plotly charts), 5 live AI Assistant prompts, System Health, and mobile viewport (`390x844`, `0px` horizontal overflow) rendered with `0` page/console errors.
 
 ---
 

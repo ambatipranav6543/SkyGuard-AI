@@ -14,16 +14,18 @@ from ui.styles import render_kpi_card, render_page_header, render_section_title,
 
 
 def render(repo: SkyGuardRepository) -> None:
-    """Render SQLite, Index, Simulator, Rule Engine, and AI Assistant diagnostics."""
+    """Render operational health diagnostics clearly separated from simulated drone data."""
     render_page_header(
         "System Health & Diagnostics",
-        "Operational diagnostics for SQLite storage, B-tree indexes, simulator scenarios, alert rules, and AI grounding.",
+        "Live application infrastructure health (SQLite, indexes, rule engine, AI grounding) separated from simulated drone telemetry.",
         simulated_badge=False,
     )
 
     counts = repo.get_table_counts()
     indexes = repo.get_index_names()
     scenarios = generate_simulated_patrol()
+    frames = repo.list_frames(limit=1000)
+    alerts = repo.list_alerts(limit=500)
 
     k1, k2, k3, k4 = st.columns(4)
     with k1:
@@ -31,7 +33,7 @@ def render(repo: SkyGuardRepository) -> None:
     with k2:
         render_kpi_card("DB Indexes Active", len(indexes), "B-tree query indexes", THEME.accent_cyan)
     with k3:
-        render_kpi_card("Simulator Scenarios", len(scenarios), "Labeled patrol packets", THEME.status_normal)
+        render_kpi_card("Simulator Scenarios", len(scenarios), "Simulated patrol packets", THEME.status_normal)
     with k4:
         llm_status = "LLM + FALLBACK" if LLM_CONFIG.has_provider else "LOCAL FALLBACK"
         render_kpi_card("AI Assistant Mode", llm_status, "SQLite-grounded tools", THEME.status_normal)
@@ -46,6 +48,22 @@ def render(repo: SkyGuardRepository) -> None:
 
         render_section_title("Active Database Indexes", f"{len(indexes)} idx_* indexes")
         st.code("\n".join(indexes) if indexes else "No indexes found", language="text")
+
+        render_section_title("Recent Operational Information", "Runtime vs. Simulated Data Boundary")
+        latest_frame_note = f"{frames[-1]['frame_id']} ({frames[-1]['timestamp']})" if frames else "None ingested"
+        latest_alert_note = f"{alerts[0]['alert_id']} [{alerts[0]['severity']}]" if alerts else "None"
+        st.markdown(
+            '<div class="soc-card">'
+            '<div style="font-size:0.82rem; color:#CBD5E1; line-height:1.65;">'
+            f'<strong>Operational DB File:</strong> <code>{html.escape(str(repo.db_path))}</code><br/>'
+            f'<strong>Latest Ingested Simulated Frame:</strong> {html.escape(latest_frame_note)}<br/>'
+            f'<strong>Latest Generated Alert:</strong> {html.escape(latest_alert_note)}<br/>'
+            '<strong>Data Boundary:</strong> Infrastructure checks above reflect real local SQLite &amp; Python state; '
+            'drone frames, GPS tracks, and object sightings are clearly labeled simulated observations.'
+            "</div>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
 
     with col_b:
         render_section_title("Configured Security Rules & Thresholds", "config.SecurityConfig")
@@ -71,7 +89,7 @@ def render(repo: SkyGuardRepository) -> None:
             unsafe_allow_html=True,
         )
 
-        render_section_title("Application Diagnostics", "Runtime readiness checks")
+        render_section_title("Application Health Checks", "Runtime readiness")
         checks = [
             ("SQLite Schema & Foreign Keys", True, f"{len(counts)} tables verified"),
             ("Search Indexes Present", len(indexes) >= 7, f"{len(indexes)} idx_* indexes active"),
