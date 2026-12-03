@@ -75,10 +75,11 @@ def apply_soc_theme() -> None:
             margin-bottom: 0.35rem;
         }}
         .soc-kpi-value {{
-            font-size: 1.75rem;
+            font-size: clamp(1.15rem, 1.55vw, 1.6rem);
             font-weight: 700;
             color: {THEME.text_primary};
-            line-height: 1.15;
+            line-height: 1.2;
+            word-break: break-word;
         }}
         .soc-kpi-sub {{
             font-size: 0.8rem;
@@ -134,18 +135,15 @@ def apply_soc_theme() -> None:
 def render_page_header(title: str, subtitle: str, simulated_badge: bool = True) -> None:
     """Render a consistent enterprise page header with simulation disclaimer."""
     badge = '<span class="soc-sim-tag">SIMULATED DRONE DATA</span>' if simulated_badge else ""
-    st.markdown(
-        f"""
-        <div class="soc-header">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-                <h1>{html.escape(title)}</h1>
-                {badge}
-            </div>
-            <p>{html.escape(subtitle)}</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    header_html = (
+        '<div class="soc-header">'
+        '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">'
+        f"<h1>{html.escape(title)}</h1>{badge}"
+        "</div>"
+        f"<p>{html.escape(subtitle)}</p>"
+        "</div>"
     )
+    st.markdown(header_html, unsafe_allow_html=True)
 
 
 def render_kpi_card(label: str, value: str | int, subtext: str = "", accent_color: str | None = None) -> None:

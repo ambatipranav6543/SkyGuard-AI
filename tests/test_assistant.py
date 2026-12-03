@@ -65,6 +65,11 @@ def test_vehicle_and_truck_queries_with_evidence(populated_repo: SkyGuardReposit
     assert "DLV-204" in "\n".join(res_repeat.evidence)
     assert "unconfirmed" in res_repeat.confidence_or_uncertainty.lower()
 
+    res_top_truck_loc = assistant.ask("Which location had the most truck observations?")
+    assert "North Gate" in res_top_truck_loc.answer
+    assert "3 of 6" in res_top_truck_loc.answer
+    assert set(res_top_truck_loc.supporting_frame_ids) == expected_truck_frames
+
 
 def test_midnight_and_critical_alerts_and_explanation(populated_repo: SkyGuardRepository) -> None:
     assistant = _offline_assistant(populated_repo)

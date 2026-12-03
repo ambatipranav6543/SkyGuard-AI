@@ -179,6 +179,30 @@ class SkyGuardAssistant:
         if any(p in q for p in ("most suspicious", "highest risk", "most alerts", "busiest location", "worst location")):
             return "location_hotspot", entities
 
+        # Check object types (trucks, cars, delivery vans, people, vehicles)
+        for c in _COLORS:
+            if re.search(rf"\b{c}\b", q):
+                entities["color"] = "grey" if c == "gray" else c
+                break
+
+        detected_obj: str | None = None
+        if "delivery van" in q:
+            detected_obj = "delivery_van"
+        elif "truck" in q:
+            detected_obj = "truck"
+        elif re.search(r"\bcars?\b", q):
+            detected_obj = "car"
+        elif any(w in q for w in ("people", "person", "pedestrian", "how many entered", "intruder")):
+            detected_obj = "person"
+        elif "vehicle" in q:
+            detected_obj = "vehicle"
+
+        if detected_obj and any(p in q for p in ("which location", "what location", "where")) and any(
+            m in q for m in ("most", "highest", "top", "mainly")
+        ):
+            entities["object_type"] = detected_obj
+            return "object_location_ranking", entities
+
         # Follow-up intent detection when session context exists (short contextual queries)
         if self.context.last_intent is not None:
             if any(p in q for p in ("which location", "what location", "where", "which zone")) and len(q.split()) <= 6:
@@ -306,6 +330,8 @@ class SkyGuardAssistant:
             return self._handle_all_objects()
         if intent == "object_type_query":
             return self._handle_object_type(entities["object_type"], entities.get("color"))
+        if intent == "object_location_ranking":
+            return self._handle_object_location_ranking(entities["object_type"], entities.get("color"))
         if intent == "midnight_alerts":
             return self._handle_midnight_alerts(entities.get("midnight_only", True))
         if intent == "critical_alerts":
@@ -427,6 +453,69 @@ class SkyGuardAssistant:
             supporting_frame_ids=data["frame_ids"],
             confidence_or_uncertainty=uncertainty,
             recommendation="Ask 'Which location?' or 'What vehicles were observed multiple times?' for deeper breakdown.",
+            tool_used="SecurityDataTools.query_detections_by_type",
+        )
+
+    def _handle_object_location_ranking(self, object_type: str, color: str | None) -> AssistantResponse:
+        data = self.tools.query_detections_by_type(object_type, color=color)
+        label = f"{color} {object_type}".strip() if color else object_type
+
+        if data["detection_count"] == 0:
+            return AssistantResponse(
+                answer=f"No '{label}' observations were found in the SQLite database.",
+                evidence=[],
+                timestamps=[],
+                locations=[],
+                supporting_frame_ids=[],
+                confidence_or_uncertainty=f"Verified 0 matching rows for object_type='{object_type}'.",
+                recommendation="Ask 'What objects were detected?' to view recorded classes.",
+                tool_used="SecurityDataTools.query_detections_by_type",
+            )
+
+        loc_counts = Counter(r["location"] for r in data["records"] if r.get("location"))
+        ranked = loc_counts.most_common()
+        top_count = ranked[0][1]
+        top_locs = [loc for loc, cnt in ranked if cnt == top_count]
+        breakdown = ", ".join(f"{loc} ({cnt})" for loc, cnt in ranked)
+
+        if len(top_locs) == 1:
+            answer = (
+                f"{top_locs[0]} had the most '{label}' observations "
+                f"({top_count} of {data['detection_count']}): {breakdown}."
+            )
+        else:
+            answer = (
+                f"{' and '.join(top_locs)} tied for the most '{label}' observations "
+                f"({top_count} each out of {data['detection_count']}): {breakdown}."
+            )
+
+        evidence = [
+            f"{loc}: {cnt} {label} observation(s) — frames: "
+            + ", ".join(
+                dict.fromkeys(r["frame_id"] for r in data["records"] if r.get("location") == loc)
+            )
+            for loc, cnt in ranked
+        ]
+
+        self._update_context(
+            intent="object_location_ranking",
+            tool="query_detections_by_type",
+            object_type=object_type,
+            location=top_locs[0],
+            records=data["records"],
+            frame_ids=data["frame_ids"],
+            timestamps=data["timestamps"],
+            locations=[loc for loc, _ in ranked],
+        )
+
+        return AssistantResponse(
+            answer=answer,
+            evidence=evidence,
+            timestamps=data["timestamps"],
+            locations=[loc for loc, _ in ranked],
+            supporting_frame_ids=data["frame_ids"],
+            confidence_or_uncertainty="Location counts computed directly from SQLite detections rows.",
+            recommendation=f"Ask 'What happened near {top_locs[0]}?' to inspect full activity in that zone.",
             tool_used="SecurityDataTools.query_detections_by_type",
         )
 
