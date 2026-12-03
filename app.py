@@ -116,23 +116,6 @@ def main() -> None:
             clear_database_for_empty_state(repo)
             st.rerun()
 
-        st.markdown(
-            '<div class="sg-about-box">'
-            f'<div style="font-weight:700; color:{THEME.text_primary}; margin-bottom:3px;">MISSION PROFILE</div>'
-            "<div>SkyGuard AI — Agentic Drone Security Analyst</div>"
-            f'<div style="margin-top:2px;">Developer: <strong style="color:{THEME.text_primary};">Ambati Ganga Siva Sai Pranav</strong></div>'
-            '<div style="margin-top:6px; display:flex; gap:8px; flex-wrap:wrap;">'
-            '<a href="https://github.com/ambatipranav6543/SkyGuard-AI" target="_blank">GitHub</a>'
-            "<span>/</span>"
-            '<a href="https://skyguard-ai-pranav.streamlit.app/" target="_blank">Live App</a>'
-            "</div>"
-            f'<div style="margin-top:6px; font-size:0.68rem; color:{THEME.text_muted};">'
-            "Simulated drone observations &amp; telemetry indexed in SQLite."
-            "</div>"
-            "</div>",
-            unsafe_allow_html=True,
-        )
-
     open_critical = int(sev_breakdown.get("Critical", 0))
     open_elevated = int(sev_breakdown.get("High", 0) + sev_breakdown.get("Medium", 0))
     if summary["total_frames"] == 0:
