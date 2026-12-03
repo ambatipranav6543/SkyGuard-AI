@@ -458,3 +458,32 @@ class SecurityDataTools:
             "frames": frames,
             "telemetry": telemetry,
         }
+
+    def get_one_sentence_summary(self) -> str:
+        """Generate a strict SQLite-grounded one-sentence executive patrol summary."""
+        summary = self.repo.get_analytics_summary()
+        total_frames = int(summary["total_frames"])
+        if total_frames == 0:
+            return (
+                "No simulated patrol frames or incidents are stored in SQLite yet; "
+                "run Live Drone Operations or reload the 32-frame patrol to generate an executive summary."
+            )
+
+        sev = self.repo.get_alert_severity_breakdown()
+        alerts = self.repo.list_alerts(limit=500)
+        total_alerts = len(alerts)
+        zones = sorted({f["location"] for f in self.repo.list_frames(limit=1000)})
+        crit_cnt = int(sev.get("Critical", 0))
+        top_crit_locs = list(
+            dict.fromkeys(a["location"] for a in alerts if str(a["severity"]).lower() == "critical")
+        )
+        hotspot_clause = (
+            f" led by {crit_cnt} Critical incident(s) at {', '.join(top_crit_locs[:3])}"
+            if crit_cnt and top_crit_locs
+            else " with 0 Critical perimeter threats"
+        )
+        return (
+            f"Across {total_frames} simulated patrol frame(s) spanning {len(zones)} sector(s), "
+            f"SKYGUARD indexed {summary['total_objects']} detections ({summary['person_count']} people, "
+            f"{summary['vehicle_count']} vehicles) and raised {total_alerts} alert(s){hotspot_clause}."
+        )

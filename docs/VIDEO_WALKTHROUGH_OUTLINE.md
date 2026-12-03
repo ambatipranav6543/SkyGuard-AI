@@ -1,52 +1,53 @@
-# SKYGUARD 2.0 — 5-to-8-Minute Hiring Demo Video Walkthrough Outline
+# SKYGUARD 2.0 — Video Walkthrough Outline (Subtitle-Guided · Music-Only)
 
 **Target Audience:** FlytBase Engineering & Product Hiring Team<br/>
-**Recommended Length:** 6–7 minutes<br/>
+**Developer:** Ambati Ganga Siva Sai Pranav<br/>
+**Final Video Asset:** `SKYGUARD_FINAL_SUBMISSION/SKYGUARD_2_0_Walkthrough_FINAL.mp4` (`1920×1080`, 16:9, 30 fps, `03:52.20` / `232.20s`)<br/>
+**Narration Mode:** No voiceover or microphone recording required — continuous bottom-center burned-in English subtitles + synchronized [skyguard_2_0_subtitles.srt](../SKYGUARD_FINAL_SUBMISSION/skyguard_2_0_subtitles.srt) + comfortable ambient background music<br/>
 **UI Version Covered:** SKYGUARD 2.0 Light Aerospace Operations Platform
 
 ---
 
-### 0:00 – 0:45 | Introduction, Mission Framing & Simulation Disclosure
-- Introduce **SKYGUARD 2.0 — Autonomous Aerial Intelligence Operations Platform**, built for commercial drone-in-a-box perimeter monitoring.
-- Highlight the top **Mission Control Bar** (`POSTURE`, `DRONE LINK`, `SESSION`, open alert notification pill, and `Ambati Pranav` profile) and custom Light Aerospace layout (`#F5F6F3` / `#FFFFFF` / `#F07836` / `#557D99`).
-- **Disclose upfront:** Drone observations are clearly labeled `[SIMULATED]` text packets with synthetic GPS/altitude telemetry (`simulator/drone_simulator.py`), not live CV video processing.
+### 0:00.0 – 0:37.9 | Animated 3-Slide Assignment Introduction (Title -> Challenge -> Solution)
+- **Slide 1 (`0:00 – 0:10`):** Light Aerospace animated title (`#F5F6F3`, `#F07836`, `#557D99`, white card) displaying **SKYGUARD 2.0 | Autonomous Aerial Intelligence Command Center | FlytBase – Agentic AI Engineer Hiring Assignment | Developed by: Ambati Ganga Siva Sai Pranav**.
+- **Slide 2 (`0:10 – 0:27`, 17s):** **THE CHALLENGE** — design an Agentic AI-powered drone security monitoring system to analyze patrol observations and telemetry, detect suspicious activities, generate alerts, and provide a grounded AI investigation assistant.
+- **Slide 3 (`0:27 – 0:38`, 11s):** **OUR SOLUTION — SKYGUARD 2.0** — integrated security command center featuring real-time-style patrol monitoring, event investigation, intelligent alert management, SQLite evidence tracking, and a grounded AI assistant (with `[SIMULATED]` perception disclosure).
 
 ---
 
-### 0:45 – 1:45 | Architecture, Database Schema & Reasoning Model
-- Open the **Project Architecture & Spec** tab inside **Command Center** to showcase the **6-Stage Operational Pipeline** (`Simulator -> Detector -> Context -> Alert Engine -> SQLite Index -> Agentic AI`).
-- Highlight the 6 relational SQLite tables (`frames`, `telemetry`, `detections`, `events`, `alerts`, `alert_frames`) and 19 B-tree `idx_*` indexes.
-- Explain strict **Observation vs. Inference vs. Uncertainty** separation and conservative vehicle tracking (`KA-04-MN-8821` / `DLV-204` confirmed vs. obscured-plate lookalikes never falsely merged).
+### 0:37.5 – 1:19.2 | Command Center & Live Drone Operations (42.1s)
+- Walk through **Command Center**: top Mission Control bar, Threat Posture + Drone Status hero, 6-metric strip, **One-Sentence AI Executive Summary**, **Property Tactical Map & Threat Overlay**, `Zone-Level Threat Indicators`, and **Mission Timeline**.
+- Switch to **Live Drone Operations**: click **Reset to Frame 0**, **Step +1 Frame**, **Start Patrol** / **Stop Patrol**, and **Ingest All 32 Frames** to demonstrate live 5-card telemetry HUD (`Mode`, `Zone`, `Altitude`, `Speed & Heading`, `Battery`) and SQLite trajectory indexing.
 
 ---
 
-### 1:45 – 3:00 | Command Center & Live Drone Operations
-- Walk through **Command Center**:
-  - Top Posture Hero (`CRITICAL THREAT POSTURE`) & Active Drone Status (`SKYGUARD-DRONE-01 · HOVER_INSPECT`).
-  - Compact 6-metric strip (`32` frames, `36` detections, `17` people, `19` vehicles, `17` active alerts, `7` critical).
-  - Centerpiece **Property Tactical Map & Threat Overlay** showing `ZONE_MAP` rectangles, restricted perimeter zones, telemetry trajectory, drone marker + GPS coordinates, `Zone-Level Threat Indicators`, and **Mission Timeline**.
-- Switch to **Live Drone Operations**:
-  - Click **Reset to Frame 0**, step through **`Step +1 Frame`** twice (or run **Start Patrol** / **Stop Patrol**) to demonstrate live 5-card HUD (`Mode`, `Zone`, `Altitude`, `Speed & Heading`, `Battery`), real-time trajectory buildup, and `[SIMULATED]` observation feed, then click **Ingest All 32 Frames**.
+### 1:19.2 – 1:50.7 | Event Intelligence, Security Incidents & Frame Investigation (31.9s)
+- Open **Event Intelligence**: filter `truck` events and inspect **Direct Observation**, **Cross-Frame Inference**, and **Uncertainty & Limits** in the 3-column epistemic inspector.
+- Open **Security Incidents**: demonstrate 5-tier severity rules and cooldown deduplication (`ALT-0017` midnight loitering), expand **Inspect Supporting Evidence**, and persist live **Acknowledge** state to SQLite.
+- Open **Frame Investigation**: filter `truck` -> inspect `FRM-009` simulated text alongside synchronized GPS coordinates, altitude/battery telemetry, detections, and **Related Security Alerts**.
 
 ---
 
-### 3:00 – 4:15 | Event Intelligence, Security Incidents & Frame Investigation
-- Open **Event Intelligence**: filter for `truck` to show the **Epistemic Reasoning Inspector** comparing `Direct Observation`, `Cross-Frame Inference`, and `Uncertainty & Limits`.
-- Open **Security Incidents**: inspect `ALT-0017` / `ALT-0002` (`midnight_loitering` deduplicated across supporting frames) and expand **Inspect Supporting Evidence** to view both frame descriptions and extracted **Detection Evidence** with confidence scores. Click **Acknowledge** to prove live SQLite persistence.
-- Open **Frame Investigation**: select `FRM-009` (`blue truck`, `KA-04-MN-8821`) to show synchronized GPS/altitude/battery telemetry, detections, associated events, and linked **Related Security Alerts**.
+### 1:50.7 – 2:30.4 | Custom Simulated Frame Testing (`Ford F150`) & AI Intelligence (40.1s)
+- Expand **Custom Simulated Frame Testing** inside **Live Drone Operations**: trigger `Preset: Blue Ford F150` (`FRM-033`) and `Preset: Midnight Intruder` (`FRM-034`, triggering a Critical restricted-zone alert).
+- Open **AI Intelligence** (`LOCAL DETERMINISTIC · SQLITE GROUNDED`):
+  1. Ask `"Show all truck events."` → inspect the live right-hand **Evidence Panel** (`Tool Executed`, `Supporting Frame References`, `Retrieved Object Detections`, `Investigation History`).
+  2. Resolve multi-turn follow-ups `"Which location had the most?"` (`North Gate: 3`) → `"Were there any critical alerts there?"` (`0`).
+  3. Trigger **Clear DB (Empty State)** and verify honest `0`-record reporting before reloading the 32-frame patrol.
 
 ---
 
-### 4:15 – 5:45 | AI Intelligence Workspace & Evidence Panel
-- Open **AI Intelligence** and highlight the **LOCAL DETERMINISTIC · SQLITE GROUNDED** (`ZERO FABRICATION`) workspace:
-  1. Ask `"Show all truck events."` → point out both the structured response AND the live right-hand **Evidence Panel** populating `Tool Executed`, `Supporting Frame References` (`FRM-009`, `FRM-012`, `FRM-016`, `FRM-020`, `FRM-021`, `FRM-027`), `Retrieved Object Detections`, and `Investigation History`.
-  2. Click/enter follow-up `"Which location had the most?"` (`North Gate: 3`) → `"Were there any critical alerts there?"` (`0`).
-  3. Ask `"What happened between 10 PM and midnight?"` (`FRM-029`–`FRM-032`).
-  4. Click **Clear DB (Empty State)** in the sidebar and ask `"What objects were detected?"` to prove zero fabrication, then restore with **Reload 32-Frame Demo**.
+### 2:30.4 – 2:55.7 | Analytics & System Diagnostics (25.7s)
+- Open **Analytics**: explore `Patrol Hour Filter (24h)`, location filters, **Zone-Based Threat Heatmap**, Light Aerospace Plotly breakdowns, and conservative `Multi-Location Vehicles` table (`KA-04-MN-8821`, `DLV-204`).
+- Open **System Diagnostics**: inspect live SQLite connection, 6 table counts, 19 `idx_*` B-tree indexes, `SecurityConfig` rules, and explicit Runtime vs. Simulated checks.
 
 ---
 
-### 5:45 – 6:45 | Analytics, System Diagnostics, QA & Roadmap
-- Open **Analytics**: adjust `Patrol Hour Filter (24h)` / `Filter Locations` and show the **Zone-Based Threat Heatmap**, Patrol Activity Trend, Detection Distribution, People vs. Vehicle split, and `Confirmed Repeated Vehicles` / `Multi-Location Vehicles` tabs.
-- Open **System Diagnostics**: highlight live SQLite connection, 6 table counts, 19 active indexes, `SecurityConfig` rules, health checks, and operational vs. simulated data boundary.
-- Close by summarizing **41/41 passing pytest tests**, clean `git diff --check`, live Playwright QA across all 8 modules + `390×844` mobile (`0` horizontal overflow, `0` console/page errors), and production next steps (YOLOv8/ANPR, ByteTrack Re-ID, PostGIS, FlytBase Cloud API).
+### 2:55.7 – 3:41.2 | Architecture & Antigravity IDE Development Process (45.9s)
+- Review **Project Architecture & Spec** 6-stage pipeline and Simulation Boundary cards.
+- Transition smoothly into the Light Aerospace Antigravity IDE workspace (`C:\SkyGuard-AI`): inspect modular architecture (`simulator/`, `engine/`, `database/`, `agents/`, `ui/`, `pages/`, `tests/`), initial schema-first prompt, manual bug fixes (`Loading Dock South` exclusion, `guard + intruder` fix, `Ford F150` parser, empty-DB honesty), and live `python -m pytest -v` passing **43/43 checks**.
+
+---
+
+### 3:41.2 – 3:52.2 | Closing Card (11.0s)
+- Display the Light Aerospace closing card (**SKYGUARD 2.0 | Autonomous Aerial Intelligence | Designed and Developed by Ambati Ganga Siva Sai Pranav | Thank you for watching.**) with continuous final summary subtitles.

@@ -31,6 +31,16 @@ _FLEET_ID_RE = re.compile(r"(?:fleet\s+id|fleet|unit\s+id)\s+([A-Z]{2,6}-\d{2,5}
 
 _VEHICLE_SPECS: list[tuple[re.Pattern[str], str, dict[str, Any]]] = [
     (
+        re.compile(rf"\b(?:({_COLOR_PATTERN})\s+)?(?:ford\s+f-?150|f-?150)\b", re.IGNORECASE),
+        "truck",
+        {"model": "Ford F150", "role": "pickup"},
+    ),
+    (
+        re.compile(rf"\b(?:({_COLOR_PATTERN})\s+)?pickup(?:\s+truck)?\b", re.IGNORECASE),
+        "truck",
+        {"role": "pickup"},
+    ),
+    (
         re.compile(rf"\b(?:({_COLOR_PATTERN})\s+)?delivery\s+van\b", re.IGNORECASE),
         "delivery_van",
         {"role": "delivery"},
@@ -46,6 +56,11 @@ _VEHICLE_SPECS: list[tuple[re.Pattern[str], str, dict[str, Any]]] = [
         {},
     ),
     (
+        re.compile(rf"\b(?:({_COLOR_PATTERN})\s+)?(?:minivan|van)\b", re.IGNORECASE),
+        "delivery_van",
+        {},
+    ),
+    (
         re.compile(rf"\b(?:({_COLOR_PATTERN})\s+)?(?:car|sedan|suv)\b", re.IGNORECASE),
         "car",
         {},
@@ -54,9 +69,11 @@ _VEHICLE_SPECS: list[tuple[re.Pattern[str], str, dict[str, Any]]] = [
 
 _PERSON_RE = re.compile(
     r"\b(?:(one|two|three|four|\d+|a|an|unauthorized|the)\s+)?"
-    r"(person|people|individual|pedestrian|guard|employees?|driver|technicians?|intruder)\b",
+    r"(person|people|individual|pedestrian|guard|employees?|driver|technicians?|intruder|suspect|trespasser)\b",
     re.IGNORECASE,
 )
+
+_AUTHORIZED_STAFF_ROLES = {"guard", "technician", "technicians", "employee", "employees"}
 
 _COUNT_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "a": 1, "an": 1}
 
@@ -180,7 +197,8 @@ class FrameObjectDetector:
                 if raw_color == "gray":
                     raw_color = "grey"
 
-                label_parts = [p for p in (raw_color, obj_type.replace("_", " ")) if p]
+                label_name = extra_attrs.get("model") or obj_type.replace("_", " ")
+                label_parts = [p for p in (raw_color, label_name) if p]
                 attrs: dict[str, Any] = dict(extra_attrs)
                 attrs["plate_status"] = plate_status
                 if "headlights off" in lowered:
@@ -206,17 +224,14 @@ class FrameObjectDetector:
                     }
                 )
 
-        # 2. Detect people (avoiding double-counting and negated phrases)
-        person_seen = False
-        for match in _PERSON_RE.finditer(description):
-            if _is_negated(description, match.start()):
-                continue
-            if person_seen:
-                # Merge multiple person mentions in the same single-scene sentence cleanly
-                continue
-            person_seen = True
+        # 2. Detect people (avoiding double-counting while prioritizing unauthorized roles over co-occurring staff)
+        person_matches = [m for m in _PERSON_RE.finditer(description) if not _is_negated(description, m.start())]
+        if person_matches:
+            all_roles = [m.group(2).lower() for m in person_matches]
+            non_staff = [m for m in person_matches if m.group(2).lower() not in _AUTHORIZED_STAFF_ROLES]
+            primary_match = non_staff[0] if non_staff else person_matches[0]
 
-            count_token = (match.group(1) or "").lower()
+            count_token = (primary_match.group(1) or "").lower()
             if count_token.isdigit():
                 est_count = int(count_token)
             else:
@@ -224,7 +239,8 @@ class FrameObjectDetector:
 
             person_attrs = _extract_person_attributes(description)
             person_attrs["estimated_count"] = est_count
-            person_attrs["role_hint"] = match.group(2).lower()
+            person_attrs["role_hint"] = primary_match.group(2).lower()
+            person_attrs["all_roles"] = list(dict.fromkeys(all_roles))
 
             color = None
             clothing = person_attrs.get("clothing", "")
@@ -239,7 +255,7 @@ class FrameObjectDetector:
                     "timestamp": timestamp,
                     "location": location,
                     "object_type": "person",
-                    "object_label": f"{clothing} person".strip() if clothing else match.group(2).lower(),
+                    "object_label": f"{clothing} person".strip() if clothing else primary_match.group(2).lower(),
                     "color": color,
                     "identifier": None,
                     "attributes": person_attrs,

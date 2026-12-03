@@ -93,21 +93,35 @@ Running `run_patrol_pipeline()` over the 32 simulated frames (`FRM-001`–`FRM-0
 
 ---
 
-## 6. Verification Results (41/41 Tests + Live Browser QA)
+## 6. Verification Results (43/43 Tests + Live Browser QA)
 
-- **Automated Pytest Suite (`python -m pytest -v`):** **41 passed, 0 failed, 0 skipped** in `21.46s`:
+- **One-Sentence AI Executive Summary & Dynamic Custom Testing:** `SecurityDataTools.get_one_sentence_summary()` surfaces an SQLite-backed summary across Command Center & AI Intelligence; `Live Drone Operations` includes a dynamic custom frame testing drawer (`Ford F150` / midnight alerts / multi-person `guard + intruder` scenes).
+- **Automated Pytest Suite (`python -m pytest -v`):** **43 passed, 0 failed, 0 skipped** in `23.94s`:
   - `tests/test_database.py`: 7 passed
-  - `tests/test_engine.py`: 8 passed
+  - `tests/test_engine.py`: 9 passed
   - `tests/test_alerts.py`: 7 passed
   - `tests/test_assistant.py`: 11 passed
-  - `tests/test_dashboard.py`: 8 passed
-- **Patch Hygiene (`git diff --check`):** Exited `0` with zero trailing-whitespace or patch errors; zero backend modules modified and zero secrets/`.db` files exposed.
+  - `tests/test_dashboard.py`: 9 passed
+- **Patch Hygiene (`git diff --check`):** Exited `0` with zero trailing-whitespace or patch errors and zero secrets/`.db` files exposed.
 - **Live Browser QA (Headless Edge + Playwright against `http://localhost:8501`):**
-  - Verified all 8 SKYGUARD 2.0 modules + `Project Architecture & Spec` tab, `Reset -> Start -> Stop -> Ingest All 32 -> Refresh` persistence, Event/Frame filtering, Security Incidents evidence inspection, Analytics (`7` charts), AI 5-turn follow-up queries (`Show all truck events.` → `Which location had the most?` → `Were there any critical alerts there?` → `What happened between 10 PM and midnight?` → `Which vehicles appeared at multiple locations?`), and `390×844` mobile layout (`0px` horizontal overflow) with `PAGE ERRORS: []` and `CONSOLE ERRORS: []`.
+  - Verified all 8 SKYGUARD 2.0 modules + `Project Architecture & Spec` tab, `Reset -> Start -> Stop -> Ingest All 32 -> Refresh` persistence, Custom Simulated Frame Testing (`Ford F150`, Midnight Intruder), Event/Frame filtering, Security Incidents evidence inspection, Analytics (`7` charts), AI 5-turn follow-up queries + Evidence Panel, and `390×844` mobile layout (`0px` horizontal overflow) with `PAGE ERRORS: []` and `CONSOLE ERRORS: []`.
+- **Walkthrough Video Package (`SKYGUARD_FINAL_SUBMISSION/SKYGUARD_2_0_Walkthrough_FINAL.mp4`):** Continuous `1920×1080` (`16:9`, `30 fps`, `03:52.20`) Light Aerospace walkthrough featuring a 3-slide animated assignment sequence (Title -> `THE CHALLENGE` -> `OUR SOLUTION — SKYGUARD 2.0`), subtitle-driven walkthrough across all 8 modules and Antigravity IDE/`pytest`, comfortable ambient background music (no voiceover required), synchronized [skyguard_2_0_subtitles.srt](../SKYGUARD_FINAL_SUBMISSION/skyguard_2_0_subtitles.srt), thumbnail, and [VIDEO_WALKTHROUGH_OUTLINE.md](VIDEO_WALKTHROUGH_OUTLINE.md).
 
 ---
 
-## 7. Known Limitations & Production Roadmap
+## 7. AI Tool Usage, Prompts & Manual Engineering Interventions
+
+Per the FlytBase evaluation rubric, AI tools were directed step-by-step across schema design, modular implementation, debugging, and verification:
+- **Initial Architecture Prompt:** Focused on schema-first SQLite design (`frames`, `telemetry`, `detections`, `events`, `alerts`, `alert_frames`), deterministic local `SecurityDataTools` before optional LLM phrasing, and strict separation between `Observation`, `Inference`, and `Uncertainty`.
+- **Where AI Generated Draft Code & Where I Manually Intervened:**
+  1. **Alert Rules & False-Alarm Suppression (`engine/alert_engine.py`):** Removed `Loading Dock South` from `restricted_zones` so daytime fleet deliveries do not trigger false intrusions, and added `loitering_min_duration_seconds` (`180s`) so transient walks do not falsely escalate.
+  2. **Multi-Person Intrusion Security Fix (`engine/detector.py`):** Fixed an early loop return where `"security guard spotted an intruder"` classified only `"guard"` and suppressed intrusion escalation.
+  3. **Ford F150 & Pickup Parsing (`engine/detector.py`):** Added specific `Ford F150` / `F-150` / `pickup` vehicle specs so FlytBase-style inputs match cleanly while keeping unknown lookalike vehicles conservatively unconfirmed.
+  4. **Zero-Fabrication Guardrails (`agents/security_assistant.py`, `pages/ai_assistant.py`):** Enforced SQLite-only tool retrieval, live Evidence Panel citation display, and honest `0`-record reporting when the database is empty.
+
+---
+
+## 8. Known Limitations & Production Roadmap
 
 - **Current Scope Limitations:**
   1. Simulated text descriptions substitute for live CV/VLM inference; no synthetic drone images or video feeds are generated.

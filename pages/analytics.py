@@ -135,7 +135,7 @@ def render(repo: SkyGuardRepository) -> None:
                 x="object_type",
                 y="count",
                 color="object_type",
-                color_discrete_sequence=[THEME.accent_orange, THEME.accent_steel, THEME.status_normal, THEME.status_warning, THEME.status_critical],
+                color_discrete_sequence=[THEME.accent_steel, THEME.accent_orange, THEME.status_warning, "#4B554E", THEME.status_critical],
                 title="Detection Class Distribution",
             )
             fig_obj.update_layout(height=300, showlegend=False, xaxis_title="Object Class", yaxis_title="Detections")

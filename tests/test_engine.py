@@ -240,3 +240,51 @@ def test_idempotent_reingestion_and_association_levels(
     frm3_events = repo.get_events_for_frame("FRM-003")
     assert len(frm3_events) == 1
     assert "[Association: repeated_observation]" in (frm3_events[0]["inference_notes"] or "")
+
+
+def test_ford_f150_pickup_and_multi_person_guard_intruder(
+    engine: ContextReasoningEngine,
+    repo: SkyGuardRepository,
+) -> None:
+    from engine.alert_engine import SecurityAlertEngine
+
+    dets_f150 = engine.detector.detect(
+        frame_id="FRM-F1",
+        timestamp="2026-12-03T12:00:00",
+        location="Garage",
+        description="Blue Ford F150 spotted at garage, 12:00.",
+    )
+    assert len(dets_f150) == 1
+    assert dets_f150[0]["object_type"] == "truck"
+    assert dets_f150[0]["color"] == "blue"
+    assert dets_f150[0]["object_label"] == "blue Ford F150"
+    assert dets_f150[0]["attributes"]["model"] == "Ford F150"
+
+    # Guard + intruder co-occurring inside restricted zone must NOT be suppressed as staff-only
+    frame_sec = {
+        "frame_id": "FRM-GI1",
+        "timestamp": "2026-12-03T23:40:00",
+        "camera_id": "CAM-SEC-02",
+        "location": "Fuel Depot",
+        "description": "[SIMULATED] A security guard spotted an intruder near Fuel Depot perimeter.",
+        "event_classification": "suspicious",
+        "confidence": 0.92,
+    }
+    tel_sec = {
+        "frame_id": "FRM-GI1",
+        "timestamp": "2026-12-03T23:40:00",
+        "drone_id": "SKYGUARD-DRONE-01",
+        "camera_id": "CAM-SEC-02",
+        "location": "Fuel Depot",
+        "altitude_m": 21.0,
+        "latitude": 12.9708,
+        "longitude": 77.5939,
+        "battery_pct": 88.0,
+        "heading_deg": 90.0,
+        "speed_mps": 0.5,
+        "flight_mode": "HOVER_INSPECT",
+    }
+    processed = engine.process_packet(frame_sec, tel_sec)
+    alert_engine = SecurityAlertEngine(repository=repo)
+    alerts = alert_engine.evaluate(processed)
+    assert any(a["severity"] == "Critical" and a["rule_name"] == "restricted_zone_entry" for a in alerts)

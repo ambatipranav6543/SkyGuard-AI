@@ -10,9 +10,10 @@ import streamlit as st
 
 from config import THEME
 from database.repository import SkyGuardRepository
-from simulator.drone_simulator import generate_simulated_patrol
+from simulator.drone_simulator import ZONE_MAP, generate_simulated_patrol
 from ui.data_service import (
     clear_database_for_empty_state,
+    ingest_custom_simulated_frame,
     reload_full_demo_patrol,
     step_live_patrol,
 )
@@ -161,6 +162,60 @@ def render(repo: SkyGuardRepository) -> None:
                     ["frame_id", "timestamp", "location", "object_type", "object_label", "identifier", "confidence"]
                 ]
                 st.dataframe(df_det, width="stretch", hide_index=True)
+
+    with st.expander("Custom Simulated Frame Testing (Dynamic Input Inspector)", expanded=False):
+        st.caption(
+            "Submit a custom [SIMULATED] drone observation packet to verify live object detection "
+            "(e.g., Ford F150, multi-person scenes), epistemic logging, and alert evaluation in SQLite."
+        )
+        p1, p2, p3 = st.columns(3)
+        if p1.button("Preset: Blue Ford F150", key="preset_f150", width="stretch"):
+            st.session_state["custom_loc"] = "Main Gate"
+            st.session_state["custom_ts"] = "2026-12-03T12:00:00"
+            st.session_state["custom_desc"] = "Blue Ford F150 spotted near Main Gate keypad at 12:00."
+        if p2.button("Preset: Midnight Intruder", key="preset_intruder", width="stretch"):
+            st.session_state["custom_loc"] = "Server Annex"
+            st.session_state["custom_ts"] = "2026-12-03T00:35:00"
+            st.session_state["custom_desc"] = "Unauthorized person climbing Server Annex fence at midnight."
+        if p3.button("Preset: Guard + Intruder", key="preset_guard_intr", width="stretch"):
+            st.session_state["custom_loc"] = "Fuel Depot"
+            st.session_state["custom_ts"] = "2026-12-03T23:40:00"
+            st.session_state["custom_desc"] = "A security guard spotted an intruder near Fuel Depot perimeter."
+
+        c_loc, c_ts = st.columns(2)
+        zone_options = list(ZONE_MAP.keys()) + ["Garage"]
+        with c_loc:
+            custom_loc = st.selectbox("Zone / Sector", zone_options, key="custom_loc")
+        with c_ts:
+            custom_ts = st.text_input("ISO Timestamp", value="2026-12-03T12:00:00", key="custom_ts")
+        custom_desc = st.text_input(
+            "Simulated Frame Observation Text",
+            value="Blue Ford F150 spotted near Main Gate keypad at 12:00.",
+            key="custom_desc",
+        )
+        if st.button("Process Custom Frame", type="primary", key="btn_process_custom"):
+            if not custom_desc.strip():
+                st.warning("Enter an observation description first.")
+            else:
+                res = ingest_custom_simulated_frame(
+                    repo,
+                    location=custom_loc,
+                    timestamp=custom_ts,
+                    description=custom_desc,
+                )
+                st.session_state["last_custom_result"] = res
+                st.rerun()
+
+        last_custom = st.session_state.get("last_custom_result")
+        if last_custom:
+            f_res = last_custom["frame"]
+            dets_res = last_custom["detections"]
+            alr_res = last_custom.get("alerts", [])
+            det_summary = ", ".join(f"{d['object_label']} ({d['object_type']})" for d in dets_res) or "None"
+            alr_summary = ", ".join(f"{a['alert_id']} [{a['severity']}]" for a in alr_res) or "No alert triggered"
+            st.success(
+                f"Processed {f_res['frame_id']} @ {f_res['location']} · Detections: {det_summary} · Alerts: {alr_summary}"
+            )
 
     if st.session_state.get("patrol_running", False):
         time.sleep(0.55)

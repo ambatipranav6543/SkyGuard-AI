@@ -149,13 +149,13 @@ SkyGuard-AI/
 
 ## 8. Test Cases & Actual Results
 
-All **41 automated tests** across 5 test modules pass with **0 failures** and **0 warnings**:
+All **43 automated tests** across 5 test modules pass with **0 failures** and **0 warnings**:
 
 - `tests/test_database.py` (7 tests): Schema/index creation, empty DB handling, frame/telemetry CRUD + cascades, time/object/location searches, conservative vehicle query, alert frame linking, pagination, time-range search, and multi-location vehicle queries.
-- `tests/test_engine.py` (8 tests): 32-frame patrol generation, blue truck & person detection + negation handling, telemetry timestamp validation, midnight loitering & restricted zones, conservative vehicle correlation, full SQLite ingestion, idempotent re-ingestion, and cross-frame association levels.
+- `tests/test_engine.py` (9 tests): 32-frame patrol generation, blue truck & `Ford F150` / pickup detection + negation & `guard + intruder` handling, telemetry timestamp validation, midnight loitering & restricted zones, conservative vehicle correlation, full SQLite ingestion, idempotent re-ingestion, and cross-frame association levels.
 - `tests/test_alerts.py` (7 tests): Configurable midnight loitering, restricted zones, normal activity zero-false-alerts, confirmed vs. unverified repeated vehicles, cooldown & resolved-incident reopening, evidence linking, 5 severity levels, 32-frame pipeline.
-- `tests/test_assistant.py` (11 tests): Object/person counts, truck/repeated/multi-location vehicle queries, midnight & critical alerts + evidence/explanation, location/hotspot/investigation queries, 10 PM–midnight time window, 3-turn contextual follow-up chain, standardized reusable tools, summary formatting, empty DB honesty, out-of-scope refusal.
-- `tests/test_dashboard.py` (8 tests): Single-seed non-duplication, all 8 pages rendering without exceptions, empty-DB resilience across all 8 pages, Live Drone Operations step simulation, AI Intelligence chat + Evidence Panel, Alert Acknowledge SQLite update, SKYGUARD 2.0 Light Aerospace Command Center & Zone-Based Threat Heatmap, and Frame Investigation alert linkage.
+- `tests/test_assistant.py` (11 tests): Object/person counts, truck/repeated/multi-location vehicle queries, midnight & critical alerts + evidence/explanation, location/hotspot/investigation queries, 10 PM–midnight time window, 3-turn contextual follow-up chain, standardized reusable tools, one-sentence summary, empty DB honesty, out-of-scope refusal.
+- `tests/test_dashboard.py` (9 tests): Single-seed non-duplication, all 8 pages rendering without exceptions, empty-DB resilience across all 8 pages, Live Drone Operations step & custom frame simulation, One-Sentence Executive Summary, AI Intelligence chat + Evidence Panel, Alert Acknowledge SQLite update, SKYGUARD 2.0 Light Aerospace Command Center & Zone-Based Threat Heatmap, and Frame Investigation alert linkage.
 
 Additionally, live headless Microsoft Edge + Playwright verification against `streamlit run app.py` confirmed all 8 operational modules, `Project Architecture & Spec` tab, top mission control bar, interactive property map, Live Drone Operations controls, Event Intelligence pagination, Security Incidents Acknowledge/Resolve + detection evidence, Frame Investigation, Analytics (7 Plotly charts including Zone-Based Threat Heatmap), 5 live AI Intelligence prompts + Evidence Panel, System Diagnostics, and mobile viewport (`390x844`, `0px` horizontal overflow) rendered with `0` page/console errors.
 

@@ -8,6 +8,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+from agents.tools import SecurityDataTools
 from config import SECURITY_CONFIG, THEME
 from database.repository import SkyGuardRepository
 from simulator.drone_simulator import ZONE_MAP
@@ -114,6 +115,16 @@ def _render_command_center(repo: SkyGuardRepository) -> None:
             render_kpi_card(lbl, val, sub, col_accent)
 
     st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
+
+    exec_summary = SecurityDataTools(repo).get_one_sentence_summary()
+    st.markdown(
+        f'<div class="sg-card" style="border-left: 3px solid {THEME.accent_steel}; padding:0.7rem 1rem; margin-bottom:0.75rem;">'
+        f'<div class="sg-mono" style="font-size:0.65rem; font-weight:700; color:{THEME.accent_steel}; text-transform:uppercase; letter-spacing:0.08em;">'
+        'One-Sentence AI Executive Summary · SQLite Grounded</div>'
+        f'<div style="font-size:0.86rem; color:{THEME.text_primary}; margin-top:4px; line-height:1.45;">{html.escape(exec_summary)}</div>'
+        "</div>",
+        unsafe_allow_html=True,
+    )
 
     if not events:
         st.info("No patrol events recorded yet. Open Live Drone Operations or click Reload 32-Frame Demo in the sidebar.")

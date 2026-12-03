@@ -187,3 +187,29 @@ def test_ai_intelligence_evidence_panel_and_frame_alerts(
     assert not at.exception
     frame_html = "\n".join(m.value for m in at.markdown)
     assert "Related Security Alerts" in frame_html
+
+
+def test_custom_simulated_frame_and_one_sentence_summary(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    at, db_file = _boot_app(monkeypatch, tmp_path)
+    overview_html = "\n".join(m.value for m in at.markdown)
+    assert "One-Sentence AI Executive Summary" in overview_html
+    assert "Across 32 simulated patrol frame(s)" in overview_html
+
+    at.sidebar.radio("nav_page").set_value("Live Monitoring").run()
+    assert not at.exception
+    preset_btn = next(b for b in at.button if b.label == "Preset: Blue Ford F150")
+    preset_btn.click().run()
+    proc_btn = next(b for b in at.button if b.label == "Process Custom Frame")
+    proc_btn.click().run()
+    assert not at.exception
+
+    repo = SkyGuardRepository(db_path=db_file)
+    assert repo.get_table_counts()["frames"] == 33
+    frm33 = repo.get_frame("FRM-033")
+    assert frm33 is not None
+    assert "Ford F150" in frm33["description"]
+    f150_dets = repo.get_detections_for_frame("FRM-033")
+    assert any(d["object_label"] == "blue Ford F150" for d in f150_dets)

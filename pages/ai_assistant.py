@@ -8,6 +8,7 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
+from agents.tools import SecurityDataTools
 from config import LLM_CONFIG, THEME
 from database.repository import SkyGuardRepository
 from ui.data_service import get_assistant
@@ -126,6 +127,16 @@ def render(repo: SkyGuardRepository) -> None:
             "Empty Database State: SQLite currently holds 0 frames and 0 alerts. "
             "Queries will faithfully report zero records without fabricating events."
         )
+
+    exec_summary = SecurityDataTools(repo).get_one_sentence_summary()
+    st.markdown(
+        f'<div class="sg-card" style="border-left: 3px solid {THEME.accent_orange}; padding:0.65rem 1rem; margin-bottom:0.65rem;">'
+        f'<div class="sg-mono" style="font-size:0.64rem; font-weight:700; color:{THEME.accent_orange}; text-transform:uppercase; letter-spacing:0.08em;">'
+        'One-Sentence AI Patrol Summary · Verified SQLite Snapshot</div>'
+        f'<div style="font-size:0.84rem; color:{THEME.text_primary}; margin-top:3px;">{html.escape(exec_summary)}</div>'
+        "</div>",
+        unsafe_allow_html=True,
+    )
 
     render_section_title(
         "Investigation Prompt Suggestions",

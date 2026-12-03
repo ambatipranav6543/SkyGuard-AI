@@ -12,7 +12,7 @@ from config import get_db_path
 from database.repository import SkyGuardRepository
 from engine.alert_engine import SecurityAlertEngine, run_patrol_pipeline
 from engine.context_tracker import ContextReasoningEngine
-from simulator.drone_simulator import generate_simulated_patrol
+from simulator.drone_simulator import ZONE_MAP, generate_simulated_patrol
 
 
 @st.cache_resource(show_spinner=False)
@@ -118,3 +118,73 @@ def get_assistant(repo: SkyGuardRepository) -> SkyGuardAssistant:
     ):
         st.session_state["assistant"] = SkyGuardAssistant(repository=repo)
     return st.session_state["assistant"]
+
+
+def ingest_custom_simulated_frame(
+    repo: SkyGuardRepository,
+    *,
+    location: str,
+    timestamp: str,
+    description: str,
+) -> dict[str, Any]:
+    """Process one custom dynamic [SIMULATED] frame observation + telemetry into SQLite."""
+    existing_frames = repo.list_frames(limit=2000)
+    next_num = (
+        max(
+            (
+                int(f["frame_id"].split("-")[1])
+                for f in existing_frames
+                if f["frame_id"].startswith("FRM-") and f["frame_id"].split("-")[1].isdigit()
+            ),
+            default=0,
+        )
+        + 1
+    )
+    frame_id = f"FRM-{next_num:03d}"
+    clean_desc = description.strip()
+    if not clean_desc.upper().startswith("[SIMULATED]"):
+        clean_desc = f"[SIMULATED] {clean_desc}"
+
+    zone = ZONE_MAP.get(location, ZONE_MAP["Drone Dock Pad"])
+    frame_packet = {
+        "frame_id": frame_id,
+        "timestamp": timestamp.strip(),
+        "camera_id": zone.camera_id,
+        "location": location,
+        "description": clean_desc,
+        "event_classification": "pending_analysis",
+        "confidence": 0.90,
+        "is_simulated": True,
+        "raw_metadata": {"source": "custom_simulated_frame_test"},
+    }
+    telemetry_packet = {
+        "frame_id": frame_id,
+        "timestamp": timestamp.strip(),
+        "drone_id": "SKYGUARD-DRONE-01",
+        "camera_id": zone.camera_id,
+        "location": location,
+        "altitude_m": float(zone.default_altitude_m),
+        "latitude": float(zone.latitude),
+        "longitude": float(zone.longitude),
+        "battery_pct": 88.0,
+        "heading_deg": 180.0,
+        "speed_mps": 0.5,
+        "flight_mode": "CUSTOM_INSPECT",
+    }
+
+    if "live_context_engine" not in st.session_state:
+        st.session_state["live_context_engine"] = ContextReasoningEngine(repository=repo)
+    if "live_alert_engine" not in st.session_state:
+        st.session_state["live_alert_engine"] = SecurityAlertEngine(repository=repo)
+
+    ctx_engine: ContextReasoningEngine = st.session_state["live_context_engine"]
+    alert_engine: SecurityAlertEngine = st.session_state["live_alert_engine"]
+
+    processed = ctx_engine.process_packet(frame_packet, telemetry_packet)
+    alerts = alert_engine.evaluate(processed)
+    processed["alerts"] = alerts
+    st.session_state["patrol_cursor"] = max(
+        int(st.session_state.get("patrol_cursor", 0)),
+        repo.get_table_counts()["frames"],
+    )
+    return processed
