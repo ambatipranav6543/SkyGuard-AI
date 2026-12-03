@@ -1,4 +1,4 @@
-"""Page 4: Security Alerts Management Center."""
+"""Page 4: Incident Response & Security Alerts Workspace."""
 
 from __future__ import annotations
 
@@ -23,10 +23,11 @@ SEVERITY_ORDER = ("Critical", "High", "Medium", "Low", "Informational")
 
 
 def render(repo: SkyGuardRepository) -> None:
-    """Render 5-level alert triage cards, deduplication badges, evidence frames, and history."""
+    """Render severity-based incident response workspace with evidence and audit history."""
     render_page_header(
-        "Security Alerts",
-        "Enterprise alert triage center with deduplicated evidence frame links, response playbooks, and audit history.",
+        "Security Alerts & Incident Response",
+        "Severity hierarchy, trigger explanations, deduplicated supporting frames, and operator workflow actions.",
+        icon_name="alert",
     )
 
     breakdown = repo.get_alert_severity_breakdown()
@@ -47,7 +48,7 @@ def render(repo: SkyGuardRepository) -> None:
     with f1:
         sel_sev = st.multiselect("Filter by Severity", list(SEVERITY_ORDER), default=[])
     with f2:
-        sel_status = st.multiselect("Filter by Status", ["open", "acknowledged", "resolved"], default=[])
+        sel_status = st.multiselect("Filter by Investigation Status", ["open", "acknowledged", "resolved"], default=[])
     with f3:
         sel_loc = st.multiselect("Filter by Location", all_locations, default=[])
 
@@ -79,7 +80,7 @@ def render(repo: SkyGuardRepository) -> None:
     for alert in page_alerts:
         supporting_frames = repo.get_supporting_frame_records_for_alert(alert["alert_id"])
         frame_ids_str = ", ".join(f["frame_id"] for f in supporting_frames) or ", ".join(alert["supporting_frame_ids"])
-        sev_color = SEVERITY_COLORS.get(alert["severity"], THEME.border_subtle)
+        sev_color = SEVERITY_COLORS.get(alert["severity"], THEME.border_tactical)
         dedup_note = (
             f" · Merged {len(supporting_frames)} frames (deduplicated)"
             if len(supporting_frames) > 1
@@ -87,22 +88,22 @@ def render(repo: SkyGuardRepository) -> None:
         )
 
         st.markdown(
-            f'<div class="soc-card" style="border-left: 4px solid {sev_color};">'
+            f'<div class="sg-card" style="border-left: 4px solid {sev_color};">'
             '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">'
             "<div>"
-            f'<strong style="font-size:1rem; color:#F8FAFC;">{html.escape(alert["alert_id"])} · {html.escape(alert["title"])}</strong>'
-            f'<div style="font-size:0.79rem; color:{THEME.text_muted}; margin-top:3px;">'
-            f'Rule: <code>{html.escape(alert["rule_name"])}</code> · Zone: {html.escape(alert["location"])} · '
+            f'<strong style="font-size:0.98rem; color:{THEME.text_primary};">{html.escape(alert["alert_id"])} · {html.escape(alert["title"])}</strong>'
+            f'<div class="sg-mono" style="font-size:0.74rem; color:{THEME.text_muted}; margin-top:3px;">'
+            f'Rule: <code>{html.escape(alert["rule_name"])}</code> · Sector: {html.escape(alert["location"])} · '
             f'Created: {html.escape(alert["timestamp"])} · Updated: {html.escape(alert["last_updated_at"])}{html.escape(dedup_note)}'
             "</div>"
             "</div>"
             f'<div>{severity_badge_html(alert["severity"])} {status_pill_html(alert["status"])}</div>'
             "</div>"
-            f'<p style="margin:0.65rem 0 0.45rem 0; color:{THEME.text_primary}; font-size:0.89rem;">{html.escape(alert["description"])}</p>'
-            f'<div style="font-size:0.83rem; color:#CBD5E1; line-height:1.55;">'
-            f'<strong>Trigger Reason:</strong> {html.escape(alert["reason"])}<br/>'
-            f'<strong>Recommended Action:</strong> {html.escape(alert["recommended_action"])}<br/>'
-            f'<strong>Supporting Frame IDs:</strong> <code>{html.escape(frame_ids_str)}</code>'
+            f'<p style="margin:0.6rem 0 0.45rem 0; color:{THEME.text_primary}; font-size:0.88rem;">{html.escape(alert["description"])}</p>'
+            f'<div style="font-size:0.82rem; color:{THEME.text_muted}; line-height:1.55;">'
+            f'<strong style="color:{THEME.text_primary};">Trigger Explanation:</strong> {html.escape(alert["reason"])}<br/>'
+            f'<strong style="color:{THEME.text_primary};">Recommended Response:</strong> {html.escape(alert["recommended_action"])}<br/>'
+            f'<strong style="color:{THEME.text_primary};">Supporting Frame IDs:</strong> <code>{html.escape(frame_ids_str)}</code>'
             "</div>"
             "</div>",
             unsafe_allow_html=True,
@@ -132,7 +133,7 @@ def render(repo: SkyGuardRepository) -> None:
                         f"- **{frame['frame_id']}** (`{frame['timestamp']}` @ **{frame['location']}**{tel_note}): {frame['description']}"
                     )
 
-    render_section_title("Alert Audit History", "Compact summary table")
+    render_section_title("Alert Audit History", "Investigation status summary")
     hist_rows = [
         {
             "alert_id": a["alert_id"],

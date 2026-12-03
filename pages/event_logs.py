@@ -1,4 +1,4 @@
-"""Page 3: Security Event Logs with Time, Object, Location & Pagination Filters."""
+"""Page 3: Security Event Investigation Ledger."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import math
 import pandas as pd
 import streamlit as st
 
+from config import THEME
 from database.repository import SkyGuardRepository
 from ui.styles import render_kpi_card, render_page_header, render_section_title
 
@@ -15,8 +16,9 @@ from ui.styles import render_kpi_card, render_page_header, render_section_title
 def render(repo: SkyGuardRepository) -> None:
     """Render searchable, paginated SQLite event logs with epistemic reasoning."""
     render_page_header(
-        "Security Event Logs",
-        "Investigate events by frame ID, object, location, event type, time range, and severity from SQLite.",
+        "Event Investigation Ledger",
+        "Search and filter simulated patrol events by frame ID, object, location, event type, time range, and severity.",
+        icon_name="frame",
     )
 
     events = repo.list_events(limit=1000)
@@ -111,20 +113,19 @@ def render(repo: SkyGuardRepository) -> None:
 
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        render_kpi_card("Matching Events", len(filtered), f"of {len(events)} total", "#38BDF8")
+        render_kpi_card("Matching Events", len(filtered), f"of {len(events)} total", THEME.accent_lime)
     with c2:
-        render_kpi_card("Critical Events", sum(1 for r in filtered if r["severity"] == "CRITICAL"), "High-risk observations", "#EF4444")
+        render_kpi_card("Critical Events", sum(1 for r in filtered if r["severity"] == "CRITICAL"), "High-risk observations", THEME.status_critical)
     with c3:
-        render_kpi_card("Warning Events", sum(1 for r in filtered if r["severity"] == "WARNING"), "Elevated activity", "#F59E0B")
+        render_kpi_card("Warning Events", sum(1 for r in filtered if r["severity"] == "WARNING"), "Elevated activity", THEME.accent_amber)
     with c4:
-        render_kpi_card("Normal Events", sum(1 for r in filtered if r["severity"] == "NORMAL"), "Routine patrol logs", "#10B981")
+        render_kpi_card("Normal Events", sum(1 for r in filtered if r["severity"] == "NORMAL"), "Routine patrol logs", THEME.status_normal)
 
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
     if not filtered:
         st.warning("No events match the active filters.")
         return
 
-    # Pagination controls
     pg_c1, pg_c2, pg_c3 = st.columns([1.0, 1.0, 3.0])
     with pg_c1:
         page_size = st.selectbox("Rows per page", [10, 20, 50], index=1)
@@ -152,25 +153,25 @@ def render(repo: SkyGuardRepository) -> None:
     col_o, col_i, col_u = st.columns(3)
     with col_o:
         st.markdown(
-            '<div class="soc-card" style="border-top: 3px solid #10B981; min-height:130px;">'
-            '<div style="font-size:0.75rem; font-weight:700; color:#10B981; text-transform:uppercase;">Direct Observation</div>'
-            f'<div style="font-size:0.84rem; color:#E2E8F0; margin-top:6px;">{html.escape(match["observation"])}</div>'
+            f'<div class="sg-card" style="border-top: 3px solid {THEME.status_normal}; min-height:130px;">'
+            f'<div class="sg-mono" style="font-size:0.72rem; font-weight:700; color:{THEME.status_normal}; text-transform:uppercase;">Direct Observation</div>'
+            f'<div style="font-size:0.83rem; color:{THEME.text_primary}; margin-top:6px;">{html.escape(match["observation"])}</div>'
             "</div>",
             unsafe_allow_html=True,
         )
     with col_i:
         st.markdown(
-            '<div class="soc-card" style="border-top: 3px solid #38BDF8; min-height:130px;">'
-            '<div style="font-size:0.75rem; font-weight:700; color:#38BDF8; text-transform:uppercase;">Cross-Frame Inference</div>'
-            f'<div style="font-size:0.84rem; color:#E2E8F0; margin-top:6px;">{html.escape(match["inference"])}</div>'
+            f'<div class="sg-card" style="border-top: 3px solid {THEME.accent_lime}; min-height:130px;">'
+            f'<div class="sg-mono" style="font-size:0.72rem; font-weight:700; color:{THEME.accent_lime}; text-transform:uppercase;">Cross-Frame Inference</div>'
+            f'<div style="font-size:0.83rem; color:{THEME.text_primary}; margin-top:6px;">{html.escape(match["inference"])}</div>'
             "</div>",
             unsafe_allow_html=True,
         )
     with col_u:
         st.markdown(
-            '<div class="soc-card" style="border-top: 3px solid #F59E0B; min-height:130px;">'
-            '<div style="font-size:0.75rem; font-weight:700; color:#F59E0B; text-transform:uppercase;">Uncertainty &amp; Limits</div>'
-            f'<div style="font-size:0.84rem; color:#E2E8F0; margin-top:6px;">{html.escape(match["uncertainty"])}</div>'
+            f'<div class="sg-card" style="border-top: 3px solid {THEME.accent_amber}; min-height:130px;">'
+            f'<div class="sg-mono" style="font-size:0.72rem; font-weight:700; color:{THEME.accent_amber}; text-transform:uppercase;">Uncertainty &amp; Limits</div>'
+            f'<div style="font-size:0.83rem; color:{THEME.text_primary}; margin-top:6px;">{html.escape(match["uncertainty"])}</div>'
             "</div>",
             unsafe_allow_html=True,
         )

@@ -19,6 +19,7 @@ def render(repo: SkyGuardRepository) -> None:
         "System Health & Diagnostics",
         "Live application infrastructure health (SQLite, indexes, rule engine, AI grounding) separated from simulated drone telemetry.",
         simulated_badge=False,
+        icon_name="health",
     )
 
     counts = repo.get_table_counts()
@@ -31,12 +32,12 @@ def render(repo: SkyGuardRepository) -> None:
     with k1:
         render_kpi_card("SQLite Status", "CONNECTED", str(repo.db_path.name), THEME.status_normal)
     with k2:
-        render_kpi_card("DB Indexes Active", len(indexes), "B-tree query indexes", THEME.accent_cyan)
+        render_kpi_card("DB Indexes Active", len(indexes), "B-tree query indexes", THEME.accent_lime)
     with k3:
         render_kpi_card("Simulator Scenarios", len(scenarios), "Simulated patrol packets", THEME.status_normal)
     with k4:
         llm_status = "LLM + FALLBACK" if LLM_CONFIG.has_provider else "LOCAL FALLBACK"
-        render_kpi_card("AI Assistant Mode", llm_status, "SQLite-grounded tools", THEME.status_normal)
+        render_kpi_card("AI Assistant Mode", llm_status, "SQLite-grounded tools", THEME.accent_lime)
 
     st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
 
@@ -53,13 +54,13 @@ def render(repo: SkyGuardRepository) -> None:
         latest_frame_note = f"{frames[-1]['frame_id']} ({frames[-1]['timestamp']})" if frames else "None ingested"
         latest_alert_note = f"{alerts[0]['alert_id']} [{alerts[0]['severity']}]" if alerts else "None"
         st.markdown(
-            '<div class="soc-card">'
-            '<div style="font-size:0.82rem; color:#CBD5E1; line-height:1.65;">'
-            f'<strong>Operational DB File:</strong> <code>{html.escape(str(repo.db_path))}</code><br/>'
-            f'<strong>Latest Ingested Simulated Frame:</strong> {html.escape(latest_frame_note)}<br/>'
-            f'<strong>Latest Generated Alert:</strong> {html.escape(latest_alert_note)}<br/>'
-            '<strong>Data Boundary:</strong> Infrastructure checks above reflect real local SQLite &amp; Python state; '
-            'drone frames, GPS tracks, and object sightings are clearly labeled simulated observations.'
+            f'<div class="sg-card">'
+            f'<div style="font-size:0.83rem; color:{THEME.text_primary}; line-height:1.7;">'
+            f'<strong>Operational DB File:</strong> <code class="sg-mono">{html.escape(str(repo.db_path))}</code><br/>'
+            f'<strong>Latest Ingested Simulated Frame:</strong> <span class="sg-mono">{html.escape(latest_frame_note)}</span><br/>'
+            f'<strong>Latest Generated Alert:</strong> <span class="sg-mono">{html.escape(latest_alert_note)}</span><br/>'
+            f'<span style="color:{THEME.text_muted};"><strong>Data Boundary:</strong> Infrastructure checks reflect live local SQLite &amp; Python state; '
+            'drone frames, GPS tracks, and object sightings are explicitly marked simulated observations.</span>'
             "</div>"
             "</div>",
             unsafe_allow_html=True,
@@ -79,10 +80,10 @@ def render(repo: SkyGuardRepository) -> None:
         st.dataframe(pd.DataFrame(rule_rows), width="stretch", hide_index=True)
 
         st.markdown(
-            '<div class="soc-card">'
-            f'<div style="font-size:0.82rem; color:#CBD5E1; line-height:1.6;">'
-            f'<strong>Night Hours:</strong> {SECURITY_CONFIG.night_start_hour:02d}:00 – {SECURITY_CONFIG.night_end_hour:02d}:00<br/>'
-            f'<strong>Loitering Duration Threshold:</strong> {SECURITY_CONFIG.loitering_min_duration_seconds}s ({SECURITY_CONFIG.loitering_frame_threshold}+ frames)<br/>'
+            f'<div class="sg-card">'
+            f'<div style="font-size:0.83rem; color:{THEME.text_primary}; line-height:1.65;">'
+            f'<strong>Night Hours:</strong> <span class="sg-mono">{SECURITY_CONFIG.night_start_hour:02d}:00 – {SECURITY_CONFIG.night_end_hour:02d}:00</span><br/>'
+            f'<strong>Loitering Duration Threshold:</strong> <span class="sg-mono">{SECURITY_CONFIG.loitering_min_duration_seconds}s ({SECURITY_CONFIG.loitering_frame_threshold}+ frames)</span><br/>'
             f'<strong>Restricted Zones:</strong> {html.escape(", ".join(SECURITY_CONFIG.restricted_zones))}'
             "</div>"
             "</div>",
@@ -104,9 +105,9 @@ def render(repo: SkyGuardRepository) -> None:
         for label, ok, detail in checks:
             pill = status_pill_html("PASS" if ok else "INFO")
             st.markdown(
-                '<div class="soc-card" style="padding:0.55rem 0.85rem; margin-bottom:0.45rem;">'
+                '<div class="sg-card" style="padding:0.55rem 0.85rem; margin-bottom:0.45rem;">'
                 '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">'
-                f'<span style="font-size:0.84rem; color:#F8FAFC;"><strong>{html.escape(label)}</strong> · <span style="color:#94A3B8;">{html.escape(detail)}</span></span>'
+                f'<span style="font-size:0.83rem; color:{THEME.text_primary};"><strong>{html.escape(label)}</strong> · <span style="color:{THEME.text_muted};">{html.escape(detail)}</span></span>'
                 f"{pill}"
                 "</div>"
                 "</div>",

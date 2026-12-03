@@ -6,7 +6,7 @@ import html
 
 import streamlit as st
 
-from config import LLM_CONFIG
+from config import LLM_CONFIG, THEME
 from database.repository import SkyGuardRepository
 from ui.data_service import get_assistant
 from ui.styles import render_page_header, render_section_title, status_pill_html
@@ -26,6 +26,7 @@ def render(repo: SkyGuardRepository) -> None:
     render_page_header(
         "AI Security Assistant",
         "Conversational drone security analyst retrieving real SQLite frames, detections, events, and alerts.",
+        icon_name="ai",
     )
 
     counts = repo.get_table_counts()
@@ -35,7 +36,7 @@ def render(repo: SkyGuardRepository) -> None:
         st.session_state["chat_history"] = []
 
     is_llm = LLM_CONFIG.has_provider
-    mode_title = "LLM-ENHANCED + SQLITE GROUNDED" if is_llm else "LOCAL FALLBACK MODE ACTIVE"
+    mode_title = "LLM-ENHANCED + SQLITE GROUNDED" if is_llm else "LOCAL FALLBACK MODE · SQLITE GROUNDED"
     mode_sub = (
         "Optional API key detected; verified SQLite evidence remains separated from AI synthesis."
         if is_llm
@@ -46,11 +47,13 @@ def render(repo: SkyGuardRepository) -> None:
     top_l, top_r = st.columns([3.8, 1.0])
     with top_l:
         st.markdown(
-            '<div class="soc-card" style="padding:0.7rem 1rem; margin-bottom:0.65rem; border-left: 3px solid #10B981;">'
+            f'<div class="sg-card" style="padding:0.7rem 1rem; margin-bottom:0.65rem; border-left: 3px solid {THEME.status_normal};">'
             '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem;">'
-            f'<div><strong style="font-size:0.86rem; color:#F8FAFC;">{html.escape(mode_title)}</strong>'
-            f'<div style="font-size:0.78rem; color:#94A3B8;">{html.escape(mode_sub)}</div></div>'
-            f"{pill}"
+            f'<div><strong class="sg-mono" style="font-size:0.82rem; color:{THEME.text_primary};">{html.escape(mode_title)}</strong>'
+            f'<div style="font-size:0.78rem; color:{THEME.text_muted}; margin-top:2px;">{html.escape(mode_sub)}</div></div>'
+            f'<div style="display:flex; gap:0.4rem; align-items:center;">'
+            f'<span class="sg-pill" style="color:{THEME.accent_lime}; border-color:{THEME.border_tactical};">EVIDENCE LOCKED</span>'
+            f"{pill}</div>"
             "</div>"
             "</div>",
             unsafe_allow_html=True,
@@ -68,7 +71,10 @@ def render(repo: SkyGuardRepository) -> None:
             "Questions will accurately report zero records without fabricating events."
         )
 
-    render_section_title("Quick Question Suggestions", "Supports follow-ups like 'Which location had the most?' and 'Were there any critical alerts there?'")
+    render_section_title(
+        "Quick Investigation Queries",
+        "Supports multi-turn follow-ups like 'Which location had the most?' and 'Were there any critical alerts there?'",
+    )
     btn_cols = st.columns(3)
     queued_prompt: str | None = None
     for idx, prompt in enumerate(SAMPLE_PROMPTS):

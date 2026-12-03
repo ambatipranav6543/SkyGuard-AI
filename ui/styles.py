@@ -1,4 +1,4 @@
-"""Enterprise dark-navy Security Operations Center (SOC) design system for SkyGuard AI."""
+"""Industrial Graphite + Tactical Olive + Signal Lime design system for SkyGuard."""
 
 from __future__ import annotations
 
@@ -8,248 +8,361 @@ import streamlit as st
 from config import THEME
 
 SEVERITY_COLORS: dict[str, str] = {
-    "Critical": "#EF4444",
-    "critical": "#EF4444",
-    "High": "#FB923C",
-    "high": "#FB923C",
-    "Medium": "#F59E0B",
-    "medium": "#F59E0B",
-    "warning": "#F59E0B",
-    "Low": "#38BDF8",
-    "low": "#38BDF8",
-    "Informational": "#10B981",
-    "informational": "#10B981",
-    "normal": "#10B981",
+    "Critical": THEME.status_critical,
+    "critical": THEME.status_critical,
+    "High": "#E67E45",
+    "high": "#E67E45",
+    "Medium": THEME.accent_amber,
+    "medium": THEME.accent_amber,
+    "warning": THEME.accent_amber,
+    "Low": THEME.accent_lime,
+    "low": THEME.accent_lime,
+    "Informational": THEME.status_normal,
+    "informational": THEME.status_normal,
+    "normal": THEME.status_normal,
+}
+
+# Crisp inline tactical SVG icons (no external icon font dependency)
+ICONS: dict[str, str] = {
+    "drone": (
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C5F36A" '
+        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+        '<circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="5" r="2.5"/>'
+        '<circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/>'
+        '<path d="M7 7l3.5 3.5M17 7l-3.5 3.5M7 17l3.5-3.5M17 17l-3.5-3.5"/>'
+        '<rect x="9.5" y="9.5" width="5" height="5" rx="1"/>'
+        "</svg>"
+    ),
+    "radar": (
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C5F36A" '
+        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+        '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/>'
+        '<line x1="12" y1="12" x2="18.5" y2="5.5"/>'
+        "</svg>"
+    ),
+    "alert": (
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FF625C" '
+        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+        '<path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/>'
+        '<line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'
+        "</svg>"
+    ),
+    "frame": (
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C5F36A" '
+        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+        '<path d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2"/>'
+        '<circle cx="12" cy="12" r="3"/>'
+        "</svg>"
+    ),
+    "ai": (
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C5F36A" '
+        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+        '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/>'
+        '<line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/>'
+        '<line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/>'
+        "</svg>"
+    ),
+    "health": (
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#91D6A2" '
+        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+        '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>'
+        "</svg>"
+    ),
 }
 
 
 def apply_soc_theme() -> None:
-    """Inject modern glassmorphic dark-navy SOC styling with responsive rules."""
+    """Inject Industrial Graphite + Tactical Olive + Signal Lime CSS."""
     st.markdown(
         f"""
         <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
         html, body, [class*="css"] {{
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            color: {THEME.text_primary};
         }}
-        code, pre, .soc-mono {{
+        h1, h2, h3, .sg-display {{
+            font-family: 'Space Grotesk', 'Inter', sans-serif;
+        }}
+        code, pre, .sg-mono {{
             font-family: 'JetBrains Mono', Consolas, monospace;
         }}
         .stApp {{
-            background: radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.06) 0%, transparent 42%),
-                        linear-gradient(180deg, #070B14 0%, #0B1120 100%);
+            background-color: {THEME.bg_primary};
+            background-image:
+                linear-gradient(to right, rgba(197, 243, 106, 0.028) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(197, 243, 106, 0.028) 1px, transparent 1px);
+            background-size: 36px 36px;
             color: {THEME.text_primary};
         }}
         section[data-testid="stSidebar"] {{
-            background: linear-gradient(180deg, #0A101D 0%, #0E1729 100%);
-            border-right: 1px solid rgba(56, 189, 248, 0.14);
+            background-color: {THEME.bg_secondary};
+            border-right: 1px solid {THEME.border_tactical};
         }}
         .block-container {{
-            padding-top: 1.25rem;
-            padding-bottom: 2.25rem;
-            max-width: 1400px;
+            padding-top: 1.2rem;
+            padding-bottom: 2.2rem;
+            max-width: 1420px;
         }}
-        /* Sidebar brand & About panel */
-        .soc-brand {{
-            padding: 0.35rem 0 0.85rem 0;
-            border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+        /* Command Sidebar Identity */
+        .sg-brand {{
+            padding: 0.45rem 0.65rem 0.75rem 0.65rem;
+            background: {THEME.bg_elevated};
+            border: 1px solid {THEME.border_tactical};
+            border-left: 3px solid {THEME.accent_lime};
+            border-radius: 4px;
             margin-bottom: 0.75rem;
         }}
-        .soc-brand-title {{
-            font-size: 1.22rem;
-            font-weight: 700;
-            color: #F8FAFC;
-            letter-spacing: -0.02em;
+        .sg-brand-row {{
             display: flex;
             align-items: center;
-            gap: 0.45rem;
+            gap: 0.5rem;
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.12rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            color: {THEME.text_primary};
         }}
-        .soc-brand-dot {{
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: #38BDF8;
-            box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
-            display: inline-block;
+        .sg-brand-sub {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65rem;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: {THEME.accent_lime};
+            margin-top: 3px;
         }}
-        .soc-brand-sub {{
-            font-size: 0.76rem;
-            color: #38BDF8;
-            font-weight: 500;
-            margin-top: 2px;
-        }}
-        .soc-about-box {{
-            background: rgba(15, 23, 42, 0.72);
-            border: 1px solid rgba(56, 189, 248, 0.18);
-            border-radius: 10px;
-            padding: 0.75rem 0.85rem;
-            margin-top: 0.9rem;
-            font-size: 0.76rem;
+        .sg-about-box {{
+            background: {THEME.bg_elevated};
+            border: 1px solid {THEME.border_tactical};
+            border-radius: 4px;
+            padding: 0.7rem 0.8rem;
+            margin-top: 0.85rem;
+            font-size: 0.75rem;
             line-height: 1.48;
-            color: #CBD5E1;
+            color: {THEME.text_muted};
         }}
-        .soc-about-box a {{
-            color: #38BDF8;
+        .sg-about-box strong {{
+            color: {THEME.text_primary};
+        }}
+        .sg-about-box a {{
+            color: {THEME.accent_lime};
             text-decoration: none;
-            font-weight: 500;
+            font-weight: 600;
         }}
-        .soc-about-box a:hover {{
+        .sg-about-box a:hover {{
             text-decoration: underline;
         }}
-        /* Glass Command Header */
-        .soc-header {{
-            background: rgba(15, 23, 42, 0.76);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(148, 163, 184, 0.16);
-            border-radius: 12px;
-            padding: 0.95rem 1.25rem;
-            margin-bottom: 1rem;
-            box-shadow: 0 8px 24px rgba(2, 6, 23, 0.35);
+        /* Command Header */
+        .sg-header {{
+            background: {THEME.bg_secondary};
+            border: 1px solid {THEME.border_tactical};
+            border-top: 2px solid {THEME.accent_lime};
+            border-radius: 4px;
+            padding: 0.85rem 1.15rem;
+            margin-bottom: 0.95rem;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
         }}
-        .soc-header h1 {{
+        .sg-header-top {{
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }}
+        .sg-header-title {{
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+        }}
+        .sg-header h1 {{
             margin: 0;
-            font-size: 1.4rem;
+            font-size: 1.32rem;
             font-weight: 700;
-            color: #F8FAFC;
-            letter-spacing: -0.015em;
+            letter-spacing: 0.01em;
+            color: {THEME.text_primary};
         }}
-        .soc-header p {{
+        .sg-header p {{
             margin: 0.28rem 0 0 0;
-            color: #94A3B8;
-            font-size: 0.88rem;
+            color: {THEME.text_muted};
+            font-size: 0.84rem;
         }}
-        /* Glass KPI Card */
-        .soc-kpi-card {{
-            background: rgba(17, 25, 40, 0.78);
-            backdrop-filter: blur(8px);
-            border: 1px solid rgba(148, 163, 184, 0.16);
-            border-radius: 11px;
-            padding: 0.9rem 1.05rem;
+        /* Tactical KPI & HUD Panels */
+        .sg-kpi {{
+            background: {THEME.bg_elevated};
+            border: 1px solid {THEME.border_tactical};
+            border-radius: 4px;
+            padding: 0.82rem 0.95rem;
             height: 100%;
-            box-shadow: 0 6px 18px rgba(2, 6, 23, 0.32);
-            transition: border-color 0.15s ease;
+            transition: border-color 0.15s ease, transform 0.15s ease;
         }}
-        .soc-kpi-card:hover {{
-            border-color: rgba(56, 189, 248, 0.38);
+        .sg-kpi:hover {{
+            border-color: {THEME.accent_lime};
         }}
-        .soc-kpi-label {{
-            font-size: 0.71rem;
+        .sg-kpi-label {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.67rem;
             font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: 0.07em;
-            color: #94A3B8;
-            margin-bottom: 0.32rem;
+            letter-spacing: 0.09em;
+            color: {THEME.text_muted};
+            margin-bottom: 0.3rem;
         }}
-        .soc-kpi-value {{
-            font-size: clamp(1.12rem, 1.5vw, 1.55rem);
+        .sg-kpi-value {{
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: clamp(1.1rem, 1.5vw, 1.55rem);
             font-weight: 700;
-            color: #F8FAFC;
-            line-height: 1.2;
+            color: {THEME.text_primary};
+            line-height: 1.18;
             font-variant-numeric: tabular-nums;
             word-break: break-word;
         }}
-        .soc-kpi-sub {{
-            font-size: 0.77rem;
-            color: #94A3B8;
-            margin-top: 0.28rem;
+        .sg-kpi-sub {{
+            font-size: 0.75rem;
+            color: {THEME.text_muted};
+            margin-top: 0.25rem;
         }}
-        /* Status Banner & Glass Panels */
-        .soc-banner {{
-            border-radius: 11px;
-            padding: 0.85rem 1.15rem;
-            border: 1px solid rgba(148, 163, 184, 0.18);
-            background: rgba(15, 23, 42, 0.82);
-            backdrop-filter: blur(8px);
-            margin-bottom: 1rem;
+        .sg-hero-panel {{
+            background: {THEME.bg_elevated};
+            border: 1px solid {THEME.border_tactical};
+            border-left: 4px solid {THEME.accent_lime};
+            border-radius: 4px;
+            padding: 0.95rem 1.15rem;
+            height: 100%;
+        }}
+        .sg-banner {{
+            background: {THEME.bg_secondary};
+            border: 1px solid {THEME.border_tactical};
+            border-radius: 4px;
+            padding: 0.8rem 1.1rem;
+            margin-bottom: 0.9rem;
             display: flex;
             align-items: center;
             justify-content: space-between;
             flex-wrap: wrap;
             gap: 0.75rem;
-            box-shadow: 0 6px 20px rgba(2, 6, 23, 0.32);
         }}
-        .soc-card {{
-            background: rgba(15, 23, 42, 0.74);
-            backdrop-filter: blur(8px);
-            border: 1px solid rgba(148, 163, 184, 0.16);
-            border-radius: 11px;
-            padding: 0.95rem 1.15rem;
-            margin-bottom: 0.75rem;
-            box-shadow: 0 4px 14px rgba(2, 6, 23, 0.28);
+        .sg-card {{
+            background: {THEME.bg_secondary};
+            border: 1px solid {THEME.border_tactical};
+            border-radius: 4px;
+            padding: 0.85rem 1.05rem;
+            margin-bottom: 0.65rem;
             transition: border-color 0.15s ease;
         }}
-        .soc-card:hover {{
-            border-color: rgba(56, 189, 248, 0.3);
+        .sg-card:hover {{
+            border-color: rgba(197, 243, 106, 0.45);
         }}
-        .soc-section-title {{
-            font-size: 1rem;
+        .sg-section-title {{
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 0.94rem;
             font-weight: 600;
-            color: #F8FAFC;
-            margin: 0.3rem 0 0.65rem 0;
-            padding-bottom: 0.35rem;
-            border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            color: {THEME.text_primary};
+            margin: 0.25rem 0 0.6rem 0;
+            padding-bottom: 0.32rem;
+            border-bottom: 1px solid {THEME.border_tactical};
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 0.5rem;
         }}
-        .soc-section-cap {{
-            font-size: 0.76rem;
+        .sg-section-cap {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
             font-weight: 400;
-            color: #94A3B8;
+            text-transform: none;
+            color: {THEME.text_muted};
         }}
-        .soc-pill {{
+        .sg-pill {{
             display: inline-block;
-            padding: 0.18rem 0.62rem;
-            border-radius: 999px;
-            font-size: 0.71rem;
+            font-family: 'JetBrains Mono', monospace;
+            padding: 0.14rem 0.52rem;
+            border-radius: 3px;
+            font-size: 0.68rem;
             font-weight: 600;
-            letter-spacing: 0.04em;
+            letter-spacing: 0.05em;
             text-transform: uppercase;
         }}
-        .soc-sim-tag {{
+        .sg-sim-tag {{
             display: inline-block;
-            background: rgba(56, 189, 248, 0.12);
-            color: #38BDF8;
-            border: 1px solid rgba(56, 189, 248, 0.32);
-            border-radius: 6px;
-            padding: 0.15rem 0.55rem;
-            font-size: 0.7rem;
+            font-family: 'JetBrains Mono', monospace;
+            background: rgba(197, 243, 106, 0.12);
+            color: {THEME.accent_lime};
+            border: 1px solid rgba(197, 243, 106, 0.35);
+            border-radius: 3px;
+            padding: 0.15rem 0.52rem;
+            font-size: 0.68rem;
             font-weight: 600;
-            letter-spacing: 0.04em;
+            letter-spacing: 0.05em;
         }}
-        /* Polish Streamlit buttons, tabs, inputs, dataframes */
+        .sg-zone-row {{
+            background: {THEME.bg_elevated};
+            border: 1px solid {THEME.border_tactical};
+            border-radius: 4px;
+            padding: 0.5rem 0.7rem;
+            margin-bottom: 0.42rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.8rem;
+        }}
+        /* Controls & Data Tables */
         div.stButton > button {{
-            border-radius: 8px;
-            border: 1px solid rgba(148, 163, 184, 0.22);
+            background-color: {THEME.bg_elevated};
+            color: {THEME.text_primary};
+            border-radius: 4px;
+            border: 1px solid {THEME.border_tactical};
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.78rem;
             font-weight: 500;
-            font-size: 0.85rem;
-            transition: border-color 0.15s ease, background-color 0.15s ease;
+            transition: border-color 0.15s ease, color 0.15s ease;
         }}
         div.stButton > button:hover {{
-            border-color: #38BDF8;
+            border-color: {THEME.accent_lime};
+            color: {THEME.accent_lime};
+        }}
+        div.stButton > button[kind="primary"] {{
+            background-color: {THEME.accent_lime};
+            color: #171B17;
+            border-color: {THEME.accent_lime};
+            font-weight: 700;
+        }}
+        div.stButton > button[kind="primary"]:hover {{
+            background-color: #D4F78B;
+            color: #171B17;
         }}
         button[data-baseweb="tab"] {{
-            font-size: 0.88rem;
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 0.86rem;
             font-weight: 600;
+            letter-spacing: 0.02em;
         }}
         div[data-testid="stDataFrame"] {{
-            border: 1px solid rgba(148, 163, 184, 0.18);
-            border-radius: 10px;
+            border: 1px solid {THEME.border_tactical};
+            border-radius: 4px;
             overflow: hidden;
         }}
         div[data-testid="stExpander"] {{
-            background: rgba(15, 23, 42, 0.65);
-            border: 1px solid rgba(148, 163, 184, 0.16);
-            border-radius: 10px;
+            background: {THEME.bg_secondary};
+            border: 1px solid {THEME.border_tactical};
+            border-radius: 4px;
+        }}
+        div[data-testid="stChatMessage"] {{
+            background: {THEME.bg_secondary};
+            border: 1px solid {THEME.border_tactical};
+            border-radius: 4px;
+            padding: 0.65rem 0.85rem;
         }}
         @media (max-width: 900px) {{
             .block-container {{
-                padding-left: 0.9rem;
-                padding-right: 0.9rem;
+                padding-left: 0.8rem;
+                padding-right: 0.8rem;
             }}
-            .soc-header h1 {{
-                font-size: 1.2rem;
+            .sg-header h1 {{
+                font-size: 1.15rem;
             }}
         }}
         </style>
@@ -258,13 +371,20 @@ def apply_soc_theme() -> None:
     )
 
 
-def render_page_header(title: str, subtitle: str, simulated_badge: bool = True) -> None:
-    """Render a consistent glassmorphic enterprise SOC page header."""
-    badge = '<span class="soc-sim-tag">SIMULATED OBSERVATIONS</span>' if simulated_badge else ""
+def render_page_header(
+    title: str,
+    subtitle: str,
+    simulated_badge: bool = True,
+    icon_name: str = "radar",
+) -> None:
+    """Render an industrial command header with custom tactical SVG icon."""
+    badge = '<span class="sg-sim-tag">SIMULATED OBSERVATIONS</span>' if simulated_badge else ""
+    svg = ICONS.get(icon_name, ICONS["radar"])
     header_html = (
-        '<div class="soc-header">'
-        '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">'
-        f"<h1>{html.escape(title)}</h1>{badge}"
+        '<div class="sg-header">'
+        '<div class="sg-header-top">'
+        f'<div class="sg-header-title">{svg}<h1>{html.escape(title)}</h1></div>'
+        f"{badge}"
         "</div>"
         f"<p>{html.escape(subtitle)}</p>"
         "</div>"
@@ -273,10 +393,10 @@ def render_page_header(title: str, subtitle: str, simulated_badge: bool = True) 
 
 
 def render_section_title(title: str, caption: str = "") -> None:
-    """Render a clean section title with hairline divider."""
-    cap_html = f'<span class="soc-section-cap">{html.escape(caption)}</span>' if caption else ""
+    """Render a tactical uppercase section title with bottom hairline."""
+    cap_html = f'<span class="sg-section-cap">{html.escape(caption)}</span>' if caption else ""
     st.markdown(
-        f'<div class="soc-section-title"><span>{html.escape(title)}</span>{cap_html}</div>',
+        f'<div class="sg-section-title"><span>{html.escape(title)}</span>{cap_html}</div>',
         unsafe_allow_html=True,
     )
 
@@ -287,60 +407,61 @@ def render_kpi_card(
     subtext: str = "",
     accent_color: str | None = None,
 ) -> None:
-    """Render a glassmorphic KPI card with top accent stripe."""
-    border_style = f"border-top: 3px solid {accent_color};" if accent_color else ""
+    """Render an industrial HUD metric readout card."""
+    border_style = f"border-left: 3px solid {accent_color};" if accent_color else ""
     st.markdown(
-        f'<div class="soc-kpi-card" style="{border_style}">'
-        f'<div class="soc-kpi-label">{html.escape(str(label))}</div>'
-        f'<div class="soc-kpi-value">{html.escape(str(value))}</div>'
-        f'<div class="soc-kpi-sub">{html.escape(str(subtext))}</div>'
+        f'<div class="sg-kpi" style="{border_style}">'
+        f'<div class="sg-kpi-label">{html.escape(str(label))}</div>'
+        f'<div class="sg-kpi-value">{html.escape(str(value))}</div>'
+        f'<div class="sg-kpi-sub">{html.escape(str(subtext))}</div>'
         "</div>",
         unsafe_allow_html=True,
     )
 
 
 def severity_badge_html(severity: str) -> str:
-    """Return an HTML pill badge colored by security severity."""
-    color = SEVERITY_COLORS.get(severity, "#94A3B8")
+    """Return an industrial tag pill colored by severity."""
+    color = SEVERITY_COLORS.get(severity, THEME.text_muted)
     return (
-        f'<span class="soc-pill" style="background:{color}1F; color:{color}; '
+        f'<span class="sg-pill" style="background:{color}1A; color:{color}; '
         f'border:1px solid {color}66;">{html.escape(severity.upper())}</span>'
     )
 
 
 def status_pill_html(status: str) -> str:
-    """Return a clean status pill for alert workflow or system checks."""
+    """Return a tactical status tag for workflow or diagnostics."""
     low = status.strip().lower()
     if low in {"resolved", "pass", "connected", "active"}:
-        color = "#10B981"
+        color = THEME.status_normal
     elif low in {"acknowledged", "info"}:
-        color = "#38BDF8"
+        color = THEME.accent_lime
     else:
-        color = "#F59E0B"
+        color = THEME.accent_amber
     return (
-        f'<span class="soc-pill" style="background:{color}1A; color:{color}; '
+        f'<span class="sg-pill" style="background:{color}1A; color:{color}; '
         f'border:1px solid {color}55;">{html.escape(status.upper())}</span>'
     )
 
 
 def style_plotly_figure(fig):
-    """Apply consistent enterprise dark-navy glass styling to Plotly figures."""
+    """Apply consistent Industrial Graphite + Tactical Olive Plotly styling."""
     has_title = bool(getattr(fig.layout.title, "text", None))
     fig.update_layout(
         template="plotly_dark",
         paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(12, 19, 34, 0.72)",
-        font=dict(family="Inter, sans-serif", color="#E2E8F0", size=12),
+        plot_bgcolor=THEME.bg_secondary,
+        font=dict(family="Inter, sans-serif", color=THEME.text_primary, size=12),
+        colorway=[THEME.accent_lime, THEME.status_normal, THEME.accent_amber, THEME.status_critical, THEME.text_muted],
         title_text=fig.layout.title.text if has_title else "",
-        title_font=dict(size=14, color="#F8FAFC"),
-        margin=dict(l=16, r=16, t=42 if has_title else 18, b=16),
+        title_font=dict(family="Space Grotesk, sans-serif", size=14, color=THEME.text_primary),
+        margin=dict(l=16, r=16, t=40 if has_title else 16, b=16),
         legend=dict(
-            bgcolor="rgba(15, 23, 42, 0.55)",
-            bordercolor="rgba(148, 163, 184, 0.16)",
+            bgcolor=THEME.bg_elevated,
+            bordercolor=THEME.border_tactical,
             borderwidth=1,
-            font=dict(color="#CBD5E1", size=11),
+            font=dict(color=THEME.text_primary, size=11),
         ),
-        xaxis=dict(gridcolor="rgba(51, 65, 85, 0.45)", zerolinecolor="rgba(71, 85, 105, 0.6)"),
-        yaxis=dict(gridcolor="rgba(51, 65, 85, 0.45)", zerolinecolor="rgba(71, 85, 105, 0.6)"),
+        xaxis=dict(gridcolor=THEME.border_tactical, zerolinecolor=THEME.border_tactical),
+        yaxis=dict(gridcolor=THEME.border_tactical, zerolinecolor=THEME.border_tactical),
     )
     return fig

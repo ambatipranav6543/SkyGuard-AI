@@ -142,3 +142,22 @@ def test_security_alerts_acknowledge_updates_sqlite(
     updated = repo.get_alert(alert_id)
     assert updated is not None
     assert updated["status"] == "acknowledged"
+
+
+def test_redesigned_skyguard_identity_and_components(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    at, _ = _boot_app(monkeypatch, tmp_path)
+    assert not at.exception
+
+    sidebar_html = "\n".join(m.value for m in at.sidebar.markdown)
+    main_html = "\n".join(m.value for m in at.markdown)
+    assert "SKYGUARD" in sidebar_html
+    assert "Command Center Overview" in main_html
+    assert "Zone-Level Threat Indicators" in main_html
+
+    at.sidebar.radio("nav_page").set_value("Analytics").run()
+    assert not at.exception
+    analytics_html = "\n".join(m.value for m in at.markdown)
+    assert "Location-Based Incident Heatmap" in analytics_html

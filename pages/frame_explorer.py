@@ -16,7 +16,8 @@ def render(repo: SkyGuardRepository) -> None:
     """Render searchable frame explorer with telemetry, detections, and linked events."""
     render_page_header(
         "Frame Explorer",
-        "Inspect individual simulated drone frames, synchronized telemetry, extracted detections, and linked security events.",
+        "Inspect individual simulated drone frames, synchronized telemetry, extracted detections, and cross-frame evidence.",
+        icon_name="frame",
     )
 
     all_frames = repo.list_frames(limit=1000)
@@ -85,13 +86,13 @@ def render(repo: SkyGuardRepository) -> None:
 
     k1, k2, k3, k4 = st.columns(4)
     with k1:
-        render_kpi_card("Frame ID", frame["frame_id"], frame["camera_id"], THEME.accent_cyan)
+        render_kpi_card("Frame ID", frame["frame_id"], frame["camera_id"], THEME.accent_lime)
     with k2:
         render_kpi_card("Property Zone", frame["location"], frame["timestamp"], THEME.status_normal)
     with k3:
-        render_kpi_card("Classification", frame["event_classification"], f"Confidence: {frame['confidence']:.2f}", THEME.status_warning)
+        render_kpi_card("Classification", frame["event_classification"], f"Confidence: {frame['confidence']:.2f}", THEME.accent_amber)
     with k4:
-        render_kpi_card("Objects Found", len(frame_dets), "Extracted from description", THEME.accent_cyan)
+        render_kpi_card("Objects Found", len(frame_dets), "Extracted from description", THEME.accent_lime)
 
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
 
@@ -99,12 +100,12 @@ def render(repo: SkyGuardRepository) -> None:
     with left:
         render_section_title("Simulated Frame Observation", frame["frame_id"])
         st.markdown(
-            '<div class="soc-card" style="border-left: 3px solid #38BDF8;">'
+            f'<div class="sg-card" style="border-left: 3px solid {THEME.accent_lime};">'
             '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem;">'
-            f'<strong style="font-size:1rem; color:#F8FAFC;">{html.escape(frame["frame_id"])} · {html.escape(frame["location"])}</strong>'
-            '<span class="soc-sim-tag">SIMULATED OBSERVATION</span>'
+            f'<strong style="font-size:1rem; color:{THEME.text_primary};">{html.escape(frame["frame_id"])} · {html.escape(frame["location"])}</strong>'
+            '<span class="sg-sim-tag">SIMULATED OBSERVATION</span>'
             "</div>"
-            f'<div style="font-size:0.79rem; color:{THEME.text_muted}; margin-top:4px;">'
+            f'<div class="sg-mono" style="font-size:0.75rem; color:{THEME.text_muted}; margin-top:4px;">'
             f'Timestamp: {html.escape(frame["timestamp"])} · Camera: {html.escape(frame["camera_id"])} · Confidence: {frame["confidence"]:.2f}'
             "</div>"
             f'<p style="margin-top:0.65rem; font-size:0.93rem; color:{THEME.text_primary};">{html.escape(frame["description"])}</p>'
@@ -137,33 +138,36 @@ def render(repo: SkyGuardRepository) -> None:
             sync_ok = telemetry["timestamp"] == frame["timestamp"] and telemetry["location"] == frame["location"]
             sync_badge = severity_badge_html("Informational") if sync_ok else severity_badge_html("Critical")
             st.markdown(
-                '<div class="soc-card">'
+                f'<div class="sg-card">'
                 f'<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">'
-                f'<strong>{html.escape(telemetry["drone_id"])}</strong>{sync_badge}'
+                f'<strong style="color:{THEME.text_primary};">{html.escape(telemetry["drone_id"])}</strong>{sync_badge}'
                 "</div>"
-                f'<div style="font-size:0.84rem; line-height:1.7; color:{THEME.text_primary};">'
-                f'<strong>Flight Mode:</strong> <code>{html.escape(telemetry["flight_mode"])}</code><br/>'
-                f'<strong>Telemetry Time:</strong> {html.escape(telemetry["timestamp"])}<br/>'
-                f'<strong>GPS Coordinates:</strong> {telemetry["latitude"]:.6f}, {telemetry["longitude"]:.6f}<br/>'
-                f'<strong>Altitude:</strong> {telemetry["altitude_m"]:.1f} m<br/>'
-                f'<strong>Speed / Heading:</strong> {telemetry["speed_mps"]:.1f} m/s · {telemetry["heading_deg"]:.0f}°<br/>'
-                f'<strong>Battery:</strong> {telemetry["battery_pct"]:.1f}%'
+                f'<div class="sg-mono" style="font-size:0.79rem; line-height:1.75; color:{THEME.text_primary};">'
+                f'<span style="color:{THEME.text_muted};">FLIGHT MODE:</span> <code>{html.escape(telemetry["flight_mode"])}</code><br/>'
+                f'<span style="color:{THEME.text_muted};">SYNC TIME:</span> {html.escape(telemetry["timestamp"])}<br/>'
+                f'<span style="color:{THEME.text_muted};">GPS COORDS:</span> {telemetry["latitude"]:.6f}, {telemetry["longitude"]:.6f}<br/>'
+                f'<span style="color:{THEME.text_muted};">ALT / SPD:</span> {telemetry["altitude_m"]:.1f} m · {telemetry["speed_mps"]:.1f} m/s ({telemetry["heading_deg"]:.0f}°)<br/>'
+                f'<span style="color:{THEME.text_muted};">BATTERY:</span> {telemetry["battery_pct"]:.1f}%'
                 "</div>"
                 "</div>",
                 unsafe_allow_html=True,
             )
 
-        render_section_title("Linked Security Events", f"{len(frame_events)} event(s)")
+        render_section_title("Linked Security Events & Inference", f"{len(frame_events)} event(s)")
         if not frame_events:
             st.caption("No event rows attached to this frame.")
         else:
             for ev in frame_events:
+                inf = ev.get("inference_notes") or "No heuristic inference recorded."
+                unc = ev.get("uncertainty_notes") or "No uncertainty flag."
                 st.markdown(
-                    '<div class="soc-card">'
+                    f'<div class="sg-card">'
                     f'<div style="display:flex; justify-content:space-between; align-items:center;">'
-                    f'<strong>{html.escape(ev["event_type"])}</strong>{severity_badge_html(ev["severity"])}'
+                    f'<strong style="color:{THEME.text_primary};">{html.escape(ev["event_type"])}</strong>{severity_badge_html(ev["severity"])}'
                     "</div>"
-                    f'<div style="font-size:0.82rem; color:#CBD5E1; margin-top:4px;">{html.escape(ev["summary"])}</div>'
+                    f'<div style="font-size:0.83rem; color:{THEME.text_primary}; margin-top:5px;">{html.escape(ev["summary"])}</div>'
+                    f'<div style="font-size:0.77rem; color:{THEME.accent_amber}; margin-top:5px;">Inference: {html.escape(inf)}</div>'
+                    f'<div style="font-size:0.75rem; color:{THEME.text_muted}; margin-top:3px;">Uncertainty: {html.escape(unc)}</div>'
                     "</div>",
                     unsafe_allow_html=True,
                 )
