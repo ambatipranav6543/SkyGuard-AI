@@ -1,0 +1,152 @@
+"""Page 7: Security & Patrol Analytics."""
+
+from __future__ import annotations
+
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+from config import THEME
+from database.repository import SkyGuardRepository
+from ui.styles import render_kpi_card, render_page_header, style_plotly_figure
+
+
+def render(repo: SkyGuardRepository) -> None:
+    """Render Plotly security analytics and patrol summary."""
+    render_page_header(
+        "Security Analytics",
+        "Quantitative trends across patrol activity, object classifications, location hotspots, and alert severities.",
+    )
+
+    frames = repo.list_frames(limit=1000)
+    detections = repo.list_detections(limit=1000)
+    alerts = repo.list_alerts(limit=500)
+
+    if not frames:
+        st.info("No patrol records available for analytics yet. Load simulated patrol data first.")
+        return
+
+    df_frames = pd.DataFrame(frames)
+    df_frames["dt"] = pd.to_datetime(df_frames["timestamp"])
+    df_frames["hour"] = df_frames["dt"].dt.hour
+
+    all_locations = sorted(df_frames["location"].unique().tolist())
+    min_hour, max_hour = int(df_frames["hour"].min()), int(df_frames["hour"].max())
+
+    # Interactive Analytics Filters
+    flt1, flt2 = st.columns([1.4, 2.0])
+    with flt1:
+        hour_range = st.slider("Patrol Hour Filter (24h)", min_value=0, max_value=23, value=(min_hour, max_hour))
+    with flt2:
+        selected_locs = st.multiselect("Filter Locations", all_locations, default=all_locations)
+
+    filtered_frames = df_frames[
+        (df_frames["hour"] >= hour_range[0])
+        & (df_frames["hour"] <= hour_range[1])
+        & (df_frames["location"].isin(selected_locs))
+    ]
+    valid_fids = set(filtered_frames["frame_id"])
+
+    filtered_dets = [d for d in detections if d["frame_id"] in valid_fids]
+    filtered_alerts = [
+        a
+        for a in alerts
+        if a["location"] in selected_locs
+        and hour_range[0] <= int(a["timestamp"][11:13]) <= hour_range[1]
+    ]
+
+    person_cnt = sum(1 for d in filtered_dets if d["object_type"] == "person")
+    vehicle_cnt = sum(1 for d in filtered_dets if d["object_type"] in {"car", "truck", "delivery_van", "vehicle"})
+    crit_cnt = sum(1 for a in filtered_alerts if a["severity"].lower() == "critical")
+
+    k1, k2, k3, k4 = st.columns(4)
+    with k1:
+        render_kpi_card("Filtered Frames", len(filtered_frames), "Within selected window", THEME.accent_cyan)
+    with k2:
+        render_kpi_card("Total Detections", len(filtered_dets), f"People: {person_cnt} | Vehicles: {vehicle_cnt}", THEME.status_normal)
+    with k3:
+        render_kpi_card("Filtered Alerts", len(filtered_alerts), f"Critical: {crit_cnt}", THEME.status_warning if filtered_alerts else THEME.status_normal)
+    with k4:
+        repeated = repo.search_repeated_vehicle_observations(min_sightings=2)
+        render_kpi_card("Repeated Vehicles (ID)", len(repeated), "Confirmed plate/fleet IDs", THEME.accent_cyan)
+
+    st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
+
+    if filtered_frames.empty:
+        st.warning("No frames match the selected hour range and locations.")
+        return
+
+    col1, col2 = st.columns(2)
+    with col1:
+        hourly = filtered_frames.groupby("hour").size().reset_index(name="frames")
+        fig_trend = px.area(
+            hourly,
+            x="hour",
+            y="frames",
+            markers=True,
+            title="Patrol Activity Trend by Hour",
+        )
+        fig_trend.update_traces(line_color=THEME.accent_cyan)
+        fig_trend.update_layout(height=320, xaxis_title="Hour of Day", yaxis_title="Frames Processed")
+        st.plotly_chart(style_plotly_figure(fig_trend), width="stretch")
+
+    with col2:
+        if filtered_dets:
+            df_det = pd.DataFrame(filtered_dets)
+            obj_counts = df_det.groupby("object_type").size().reset_index(name="count")
+            fig_obj = px.bar(
+                obj_counts,
+                x="object_type",
+                y="count",
+                color="object_type",
+                title="Vehicle & Person Detections by Class",
+            )
+            fig_obj.update_layout(height=320, showlegend=False, xaxis_title="Object Class", yaxis_title="Detections")
+            st.plotly_chart(style_plotly_figure(fig_obj), width="stretch")
+        else:
+            st.info("No object detections in the selected filter range.")
+
+    col3, col4 = st.columns(2)
+    with col3:
+        sev_order = ["Critical", "High", "Medium", "Low", "Informational"]
+        sev_counts = {s: 0 for s in sev_order}
+        for a in filtered_alerts:
+            if a["severity"] in sev_counts:
+                sev_counts[a["severity"]] += 1
+        df_sev = pd.DataFrame({"severity": list(sev_counts.keys()), "count": list(sev_counts.values())})
+        fig_sev = px.bar(
+            df_sev,
+            x="severity",
+            y="count",
+            color="severity",
+            color_discrete_map={
+                "Critical": THEME.status_critical,
+                "High": "#F97316",
+                "Medium": THEME.status_warning,
+                "Low": THEME.accent_cyan,
+                "Informational": THEME.status_normal,
+            },
+            title="Alerts by Severity",
+        )
+        fig_sev.update_layout(height=320, showlegend=False, xaxis_title="Severity", yaxis_title="Alerts")
+        st.plotly_chart(style_plotly_figure(fig_sev), width="stretch")
+
+    with col4:
+        loc_counts = filtered_frames.groupby("location").size().reset_index(name="frames").sort_values("frames", ascending=True)
+        fig_loc = px.bar(
+            loc_counts,
+            x="frames",
+            y="location",
+            orientation="h",
+            title="Patrol Coverage & Activity by Location",
+        )
+        fig_loc.update_traces(marker_color=THEME.status_normal)
+        fig_loc.update_layout(height=320, xaxis_title="Frames", yaxis_title="Zone")
+        st.plotly_chart(style_plotly_figure(fig_loc), width="stretch")
+
+    st.subheader("Confirmed Repeated Vehicle Summary")
+    repeated = repo.search_repeated_vehicle_observations(min_sightings=2)
+    if not repeated:
+        st.caption("No repeated vehicle identifiers logged.")
+    else:
+        st.dataframe(pd.DataFrame(repeated), width="stretch", hide_index=True)

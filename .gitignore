@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Testing
+.pytest_cache/
+.coverage
+
+# Local runtime SQLite databases & journals
+*.db
+*.sqlite
+*.sqlite3
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+
+# Secrets & environment files (never commit!)
+.streamlit/secrets.toml
+secrets.toml
+.env
+.env.*
+
+# OS clutter
+.DS_Store
+Thumbs.db
+
