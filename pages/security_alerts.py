@@ -1,4 +1,4 @@
-"""Page 4: Incident Response & Security Alerts Workspace."""
+"""Page 4: Security Incidents & Operator Response Management."""
 
 from __future__ import annotations
 
@@ -23,10 +23,10 @@ SEVERITY_ORDER = ("Critical", "High", "Medium", "Low", "Informational")
 
 
 def render(repo: SkyGuardRepository) -> None:
-    """Render severity-based incident response workspace with evidence and audit history."""
+    """Render severity-based incident management with evidence frames, detections, and workflow actions."""
     render_page_header(
-        "Security Alerts & Incident Response",
-        "Severity hierarchy, trigger explanations, deduplicated supporting frames, and operator workflow actions.",
+        "Security Incidents",
+        "Prioritized incident queue with trigger explanations, supporting frame evidence, extracted detections, and Acknowledge/Resolve actions.",
         icon_name="alert",
     )
 
@@ -34,13 +34,13 @@ def render(repo: SkyGuardRepository) -> None:
     cols = st.columns(5)
     for col, sev in zip(cols, SEVERITY_ORDER):
         with col:
-            render_kpi_card(sev, breakdown[sev], "Alerts", SEVERITY_COLORS.get(sev, THEME.text_muted))
+            render_kpi_card(sev, breakdown[sev], "Incidents", SEVERITY_COLORS.get(sev, THEME.text_muted))
 
-    st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
 
     all_alerts = repo.list_alerts(limit=500)
     if not all_alerts:
-        st.info("No security alerts recorded yet.")
+        st.info("No security incidents recorded yet.")
         return
 
     all_locations = sorted({a["location"] for a in all_alerts})
@@ -61,7 +61,7 @@ def render(repo: SkyGuardRepository) -> None:
     ]
 
     if not filtered:
-        st.warning("No alerts match the selected filters.")
+        st.warning("No incidents match the selected filters.")
         return
 
     pg1, pg2, pg3 = st.columns([1.0, 1.0, 3.0])
@@ -72,7 +72,7 @@ def render(repo: SkyGuardRepository) -> None:
         page_num = st.number_input("Alert Page", min_value=1, max_value=total_pages, value=1, step=1)
     with pg3:
         st.markdown("<div style='height:1.75rem;'></div>", unsafe_allow_html=True)
-        st.caption(f"Displaying {len(filtered)} of {len(all_alerts)} alerts · Page {page_num} of {total_pages}.")
+        st.caption(f"Displaying {len(filtered)} of {len(all_alerts)} incidents · Page {page_num} of {total_pages}.")
 
     start_idx = (int(page_num) - 1) * page_size
     page_alerts = filtered[start_idx : start_idx + page_size]
@@ -88,22 +88,22 @@ def render(repo: SkyGuardRepository) -> None:
         )
 
         st.markdown(
-            f'<div class="sg-card" style="border-left: 4px solid {sev_color};">'
+            f'<div class="sg-card" style="border-left: 3px solid {sev_color};">'
             '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">'
             "<div>"
-            f'<strong style="font-size:0.98rem; color:{THEME.text_primary};">{html.escape(alert["alert_id"])} · {html.escape(alert["title"])}</strong>'
-            f'<div class="sg-mono" style="font-size:0.74rem; color:{THEME.text_muted}; margin-top:3px;">'
+            f'<strong style="font-size:0.96rem; color:{THEME.text_primary};">{html.escape(alert["alert_id"])} · {html.escape(alert["title"])}</strong>'
+            f'<div class="sg-mono" style="font-size:0.72rem; color:{THEME.text_muted}; margin-top:3px;">'
             f'Rule: <code>{html.escape(alert["rule_name"])}</code> · Sector: {html.escape(alert["location"])} · '
             f'Created: {html.escape(alert["timestamp"])} · Updated: {html.escape(alert["last_updated_at"])}{html.escape(dedup_note)}'
             "</div>"
             "</div>"
             f'<div>{severity_badge_html(alert["severity"])} {status_pill_html(alert["status"])}</div>'
             "</div>"
-            f'<p style="margin:0.6rem 0 0.45rem 0; color:{THEME.text_primary}; font-size:0.88rem;">{html.escape(alert["description"])}</p>'
-            f'<div style="font-size:0.82rem; color:{THEME.text_muted}; line-height:1.55;">'
-            f'<strong style="color:{THEME.text_primary};">Trigger Explanation:</strong> {html.escape(alert["reason"])}<br/>'
-            f'<strong style="color:{THEME.text_primary};">Recommended Response:</strong> {html.escape(alert["recommended_action"])}<br/>'
-            f'<strong style="color:{THEME.text_primary};">Supporting Frame IDs:</strong> <code>{html.escape(frame_ids_str)}</code>'
+            f'<p style="margin:0.55rem 0 0.4rem 0; color:{THEME.text_primary}; font-size:0.87rem;">{html.escape(alert["description"])}</p>'
+            f'<div style="font-size:0.81rem; color:{THEME.text_muted}; line-height:1.55;">'
+            f'<strong style="color:{THEME.text_primary};">Trigger Reason:</strong> {html.escape(alert["reason"])}<br/>'
+            f'<strong style="color:{THEME.text_primary};">Recommended Action:</strong> {html.escape(alert["recommended_action"])}<br/>'
+            f'<strong style="color:{THEME.text_primary};">Supporting Frames:</strong> <code>{html.escape(frame_ids_str)}</code>'
             "</div>"
             "</div>",
             unsafe_allow_html=True,
@@ -124,16 +124,28 @@ def render(repo: SkyGuardRepository) -> None:
             with st.expander(f"Inspect Supporting Evidence ({len(supporting_frames)} frame(s)) — {alert['alert_id']}"):
                 for frame in supporting_frames:
                     tel = repo.get_telemetry_for_frame(frame["frame_id"])
+                    dets = repo.get_detections_for_frame(frame["frame_id"])
                     tel_note = (
                         f" | Alt: {tel['altitude_m']}m | GPS: {tel['latitude']:.5f}, {tel['longitude']:.5f}"
                         if tel
                         else ""
                     )
+                    det_note = (
+                        ", ".join(
+                            f"{d['object_label']}"
+                            + (f" [{d['identifier']}]" if d.get("identifier") else "")
+                            + f" ({d['confidence']:.2f})"
+                            for d in dets
+                        )
+                        if dets
+                        else "No object detections"
+                    )
                     st.markdown(
-                        f"- **{frame['frame_id']}** (`{frame['timestamp']}` @ **{frame['location']}**{tel_note}): {frame['description']}"
+                        f"- **{frame['frame_id']}** (`{frame['timestamp']}` @ **{frame['location']}**{tel_note}): {frame['description']}\n"
+                        f"  - *Detection Evidence:* {det_note}"
                     )
 
-    render_section_title("Alert Audit History", "Investigation status summary")
+    render_section_title("Incident History", "Full investigation status ledger")
     hist_rows = [
         {
             "alert_id": a["alert_id"],

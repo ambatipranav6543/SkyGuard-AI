@@ -154,10 +154,36 @@ def test_redesigned_skyguard_identity_and_components(
     sidebar_html = "\n".join(m.value for m in at.sidebar.markdown)
     main_html = "\n".join(m.value for m in at.markdown)
     assert "SKYGUARD" in sidebar_html
-    assert "Command Center Overview" in main_html
+    assert "Autonomous Aerial Intelligence" in sidebar_html
+    assert "POSTURE" in main_html
+    assert "DRONE LINK" in main_html
+    assert "Property Tactical Map &amp; Threat Overlay" in main_html
     assert "Zone-Level Threat Indicators" in main_html
+    assert "Mission Timeline" in main_html
 
     at.sidebar.radio("nav_page").set_value("Analytics").run()
     assert not at.exception
     analytics_html = "\n".join(m.value for m in at.markdown)
-    assert "Location-Based Incident Heatmap" in analytics_html
+    assert "Zone-Based Threat Heatmap" in analytics_html
+
+
+def test_ai_intelligence_evidence_panel_and_frame_alerts(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    at, _ = _boot_app(monkeypatch, tmp_path)
+    at.sidebar.radio("nav_page").set_value("AI Security Assistant").run()
+    assert not at.exception
+
+    at.chat_input[0].set_value("Show all truck events.").run()
+    assert not at.exception
+    panel_html = "\n".join(m.value for m in at.markdown)
+    assert "Evidence Panel" in panel_html
+    assert "Supporting Frame References" in panel_html
+    assert "Investigation History" in panel_html
+    assert "FRM-009" in panel_html
+
+    at.sidebar.radio("nav_page").set_value("Frame Explorer").run()
+    assert not at.exception
+    frame_html = "\n".join(m.value for m in at.markdown)
+    assert "Related Security Alerts" in frame_html

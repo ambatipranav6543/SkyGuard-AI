@@ -1,4 +1,4 @@
-"""Page 2: Live Drone Patrol Monitoring & Tactical GPS Map."""
+"""Page 2: Live Drone Operations & Flight-Path Map."""
 
 from __future__ import annotations
 
@@ -6,26 +6,25 @@ import html
 import time
 
 import pandas as pd
-import plotly.express as px
-import plotly.graph_objects as go
 import streamlit as st
 
-from config import SECURITY_CONFIG, THEME
+from config import THEME
 from database.repository import SkyGuardRepository
-from simulator.drone_simulator import ZONE_MAP, generate_simulated_patrol
+from simulator.drone_simulator import generate_simulated_patrol
 from ui.data_service import (
     clear_database_for_empty_state,
     reload_full_demo_patrol,
     step_live_patrol,
 )
-from ui.styles import render_kpi_card, render_page_header, render_section_title, style_plotly_figure
+from ui.map_view import build_property_tactical_map
+from ui.styles import render_kpi_card, render_page_header, render_section_title
 
 
 def render(repo: SkyGuardRepository) -> None:
-    """Render the simulated drone monitoring interface with GPS map and zone boundaries."""
+    """Render Live Drone Operations workspace with flight-path map, telemetry HUD, and simulator controls."""
     render_page_header(
-        "Live Drone Patrol Monitoring",
-        "Simulated drone-in-a-box patrol telemetry, property zone boundaries, flight trajectory, and frame ingestion.",
+        "Live Drone Operations",
+        "Simulated drone-in-a-box flight trajectory, perimeter telemetry HUD, and incremental SQLite patrol ingestion.",
         icon_name="drone",
     )
 
@@ -67,6 +66,7 @@ def render(repo: SkyGuardRepository) -> None:
     telemetry_rows = repo.list_telemetry(limit=500)
     frames = repo.list_frames(limit=500)
     detections = repo.list_detections(limit=500)
+    alerts = repo.list_alerts(limit=200)
 
     latest_tel = telemetry_rows[-1] if telemetry_rows else None
     latest_frame = frames[-1] if frames else None
@@ -76,105 +76,59 @@ def render(repo: SkyGuardRepository) -> None:
         text=f"Simulated Patrol Progress: {len(frames)} / {total_scenarios} frames ingested",
     )
 
-    k1, k2, k3, k4 = st.columns(4)
+    k1, k2, k3, k4, k5 = st.columns(5)
     with k1:
         mode = latest_tel["flight_mode"] if latest_tel else "DOCKED_STANDBY"
         render_kpi_card(
-            "Drone Status & Mode",
+            "Operational Mode",
             "PATROLLING" if running else mode,
             latest_tel["drone_id"] if latest_tel else "SKYGUARD-DRONE-01",
-            THEME.accent_lime if running else (THEME.status_normal if latest_tel else THEME.text_muted),
+            THEME.accent_orange if running else (THEME.status_normal if latest_tel else THEME.text_muted),
         )
     with k2:
         render_kpi_card(
-            "Active Sector",
+            "Current Zone",
             latest_tel["location"] if latest_tel else "Drone Dock Pad",
-            latest_tel["camera_id"] if latest_tel else "CAM-HOME-01",
-            THEME.accent_lime,
+            f"{latest_tel['latitude']:.5f}, {latest_tel['longitude']:.5f}" if latest_tel else "Docked",
+            THEME.accent_steel,
         )
     with k3:
-        alt_text = f"{latest_tel['altitude_m']:.1f} m" if latest_tel else "0.0 m"
-        speed_text = (
-            f"SPD {latest_tel['speed_mps']:.1f} m/s · HDG {latest_tel['heading_deg']:.0f}°"
-            if latest_tel
-            else "Stationary on dock"
-        )
-        render_kpi_card("Altitude & Vector", alt_text, speed_text, THEME.status_normal)
-    with k4:
-        bat_text = f"{latest_tel['battery_pct']:.1f}%" if latest_tel else "100.0%"
-        bat_color = THEME.status_normal if not latest_tel or latest_tel["battery_pct"] > 30 else THEME.accent_amber
         render_kpi_card(
-            "Battery & Telemetry Time",
-            bat_text,
+            "Altitude",
+            f"{latest_tel['altitude_m']:.1f} m" if latest_tel else "0.0 m",
+            "Above ground level",
+            THEME.accent_steel,
+        )
+    with k4:
+        render_kpi_card(
+            "Speed & Heading",
+            f"{latest_tel['speed_mps']:.1f} m/s" if latest_tel else "0.0 m/s",
+            f"Heading {latest_tel['heading_deg']:.0f}°" if latest_tel else "Heading 0°",
+            THEME.accent_steel,
+        )
+    with k5:
+        bat_val = f"{latest_tel['battery_pct']:.1f}%" if latest_tel else "100.0%"
+        bat_col = THEME.status_normal if not latest_tel or latest_tel["battery_pct"] > 30 else THEME.status_warning
+        render_kpi_card(
+            "Battery",
+            bat_val,
             latest_tel["timestamp"] if latest_tel else "Ready at dock",
-            bat_color,
+            bat_col,
         )
 
-    st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
 
     if not frames:
         st.info("No simulated frames processed yet. Click **Start Patrol**, **Step +1 Frame**, or **Ingest All 32 Frames**.")
     else:
-        col_a, col_b = st.columns([1.22, 1.0])
+        col_a, col_b = st.columns([1.32, 1.0])
         with col_a:
-            render_section_title("GPS Tactical Map & Zone Boundaries", "Simulated drone trajectory")
-            df_tel = pd.DataFrame(telemetry_rows)
-            fig = px.scatter(
-                df_tel,
-                x="longitude",
-                y="latitude",
-                color="altitude_m",
-                text="frame_id",
-                hover_data=["location", "timestamp", "flight_mode", "battery_pct"],
-                color_continuous_scale=[[0.0, "#91D6A2"], [0.5, "#C5F36A"], [1.0, "#D68A43"]],
-            )
-            # Draw property zone boundary boxes from ZONE_MAP
-            box_half_lon = 0.00018
-            box_half_lat = 0.00012
-            for zname, zc in ZONE_MAP.items():
-                is_restricted = zname in SECURITY_CONFIG.restricted_zones
-                line_col = "rgba(255, 98, 92, 0.55)" if is_restricted else "rgba(197, 243, 106, 0.35)"
-                fill_col = "rgba(255, 98, 92, 0.06)" if is_restricted else "rgba(197, 243, 106, 0.04)"
-                fig.add_shape(
-                    type="rect",
-                    x0=zc.longitude - box_half_lon,
-                    y0=zc.latitude - box_half_lat,
-                    x1=zc.longitude + box_half_lon,
-                    y1=zc.latitude + box_half_lat,
-                    line=dict(color=line_col, width=1.2, dash="dash" if is_restricted else "solid"),
-                    fillcolor=fill_col,
-                    layer="below",
-                )
-                fig.add_annotation(
-                    x=zc.longitude,
-                    y=zc.latitude - box_half_lat - 0.00003,
-                    text=zname,
-                    showarrow=False,
-                    font=dict(size=9, color="#FF625C" if is_restricted else "#A5B09E", family="JetBrains Mono"),
-                )
-
-            # Flight trajectory polyline
-            fig.add_trace(
-                go.Scatter(
-                    x=df_tel["longitude"],
-                    y=df_tel["latitude"],
-                    mode="lines",
-                    line=dict(color="#C5F36A", width=1.8, dash="dot"),
-                    name="Trajectory",
-                    hoverinfo="skip",
-                )
-            )
-            fig.update_traces(
-                selector=dict(mode="markers+text"),
-                textposition="top center",
-                textfont=dict(size=9, color=THEME.text_primary, family="JetBrains Mono"),
-                marker=dict(size=9, line=dict(width=1, color=THEME.bg_primary)),
-            )
-            fig.update_layout(height=385, xaxis_title="Longitude", yaxis_title="Latitude")
-            st.plotly_chart(style_plotly_figure(fig), width="stretch")
+            render_section_title("Live Flight-Path Map & Zone Perimeters", "Simulated telemetry track")
+            fig = build_property_tactical_map(telemetry_rows, alerts, height=430)
+            st.plotly_chart(fig, width="stretch")
 
         with col_b:
-            render_section_title("Latest Observation Panel", "Simulated text feed (not live CV)")
+            render_section_title("Latest Processed Observation", "Simulated vision feed (not live CV)")
             if latest_frame:
                 gps_line = (
                     f"GPS {latest_tel['latitude']:.5f}, {latest_tel['longitude']:.5f} · ALT {latest_tel['altitude_m']:.1f}m"
@@ -182,13 +136,15 @@ def render(repo: SkyGuardRepository) -> None:
                     else ""
                 )
                 st.markdown(
-                    f'<div class="sg-card" style="border-left: 3px solid {THEME.accent_lime};">'
+                    f'<div class="sg-card" style="border-left: 3px solid {THEME.accent_orange};">'
+                    '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem;">'
                     f'<div class="sg-mono" style="font-size:0.76rem; color:{THEME.text_muted};">'
-                    f'<strong style="color:{THEME.accent_lime};">{html.escape(latest_frame["frame_id"])}</strong> · '
-                    f'{html.escape(latest_frame["timestamp"])} · {html.escape(latest_frame["location"])}'
+                    f'<strong style="color:{THEME.accent_orange};">{html.escape(latest_frame["frame_id"])}</strong> · '
+                    f'{html.escape(latest_frame["timestamp"])} · {html.escape(latest_frame["location"])}</div>'
+                    '<span class="sg-sim-tag">SIMULATED</span>'
                     "</div>"
-                    f'<p style="margin:0.5rem 0; color:{THEME.text_primary}; font-size:0.88rem;">{html.escape(latest_frame["description"])}</p>'
-                    f'<div class="sg-mono" style="font-size:0.75rem; color:{THEME.status_normal};">'
+                    f'<p style="margin:0.55rem 0; color:{THEME.text_primary}; font-size:0.88rem;">{html.escape(latest_frame["description"])}</p>'
+                    f'<div class="sg-mono" style="font-size:0.74rem; color:{THEME.status_normal};">'
                     f'CLASS: <strong>{html.escape(latest_frame["event_classification"])}</strong> · CONF: {latest_frame["confidence"]:.2f}<br/>'
                     f'<span style="color:{THEME.text_muted};">{html.escape(gps_line)}</span>'
                     "</div>"
@@ -196,7 +152,7 @@ def render(repo: SkyGuardRepository) -> None:
                     unsafe_allow_html=True,
                 )
 
-            render_section_title("Latest Detections", "Most recent SQLite entries")
+            render_section_title("Recent Detections", "Most recent SQLite entries")
             latest_dets = detections[-6:][::-1] if detections else []
             if not latest_dets:
                 st.caption("No objects detected in ingested frames so far.")

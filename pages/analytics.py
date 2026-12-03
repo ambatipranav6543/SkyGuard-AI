@@ -12,11 +12,11 @@ from ui.styles import render_kpi_card, render_page_header, render_section_title,
 
 
 def render(repo: SkyGuardRepository) -> None:
-    """Render interactive Plotly analytics for detections, hotspots, heatmaps, and incident trends."""
+    """Render light-aerospace Plotly analytics for detections, heatmaps, and multi-location tracking."""
     render_page_header(
-        "Security Analytics",
-        "Interactive security intelligence across patrol hours, zone incident density, people vs. vehicles, and alert trends.",
-        icon_name="radar",
+        "Analytics",
+        "Operational analytics across patrol hours, zone threat heatmaps, people vs. vehicle classifications, and vehicle correlation.",
+        icon_name="analytics",
     )
 
     frames = repo.list_frames(limit=1000)
@@ -61,24 +61,24 @@ def render(repo: SkyGuardRepository) -> None:
 
     k1, k2, k3, k4 = st.columns(4)
     with k1:
-        render_kpi_card("Filtered Frames", len(filtered_frames), "Within selected window", THEME.accent_lime)
+        render_kpi_card("Filtered Frames", len(filtered_frames), "Within selected window", THEME.accent_steel)
     with k2:
-        render_kpi_card("Total Detections", len(filtered_dets), f"People: {person_cnt} · Vehicles: {vehicle_cnt}", THEME.status_normal)
+        render_kpi_card("Total Detections", len(filtered_dets), f"People: {person_cnt} · Vehicles: {vehicle_cnt}", THEME.accent_orange)
     with k3:
-        render_kpi_card("Filtered Alerts", len(filtered_alerts), f"Critical: {crit_cnt}", THEME.status_critical if crit_cnt else THEME.accent_amber)
+        render_kpi_card("Filtered Alerts", len(filtered_alerts), f"Critical: {crit_cnt}", THEME.status_critical if crit_cnt else THEME.status_warning)
     with k4:
         repeated = repo.search_repeated_vehicle_observations(min_sightings=2)
-        render_kpi_card("Repeated Vehicles (ID)", len(repeated), "Confirmed plate/fleet IDs", THEME.accent_lime)
+        render_kpi_card("Repeated Vehicles (ID)", len(repeated), "Confirmed plate/fleet IDs", THEME.status_normal)
 
-    st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
 
     if filtered_frames.empty:
         st.warning("No frames match the selected hour range and locations.")
         return
 
     render_section_title(
-        "Location-Based Incident Heatmap",
-        "Weighted alert + object density across monitored zones and patrol hours (SQLite backed)",
+        "Zone-Based Threat Heatmap",
+        "Weighted alert and object detection intensity across zones and patrol hours",
     )
     hours_axis = sorted(filtered_frames["hour"].unique().tolist())
     locs_axis = sorted(selected_locs)
@@ -104,7 +104,7 @@ def render(repo: SkyGuardRepository) -> None:
         heat_matrix,
         x=[f"{h:02d}:00" for h in hours_axis],
         y=locs_axis,
-        color_continuous_scale=[THEME.bg_secondary, THEME.status_normal, THEME.accent_amber, THEME.status_critical],
+        color_continuous_scale=[THEME.bg_primary, "#DCE6ED", "#F5B88E", THEME.accent_orange, THEME.status_critical],
         aspect="auto",
         text_auto=True,
         labels={"x": "Patrol Hour", "y": "Property Zone", "color": "Intensity"},
@@ -122,7 +122,7 @@ def render(repo: SkyGuardRepository) -> None:
             markers=True,
             title="Patrol Activity Trend by Hour",
         )
-        fig_trend.update_traces(line_color=THEME.accent_lime, fillcolor="rgba(197, 243, 106, 0.14)")
+        fig_trend.update_traces(line_color=THEME.accent_steel, fillcolor="rgba(85, 125, 153, 0.14)")
         fig_trend.update_layout(height=300, xaxis_title="Hour of Day", yaxis_title="Frames Processed")
         st.plotly_chart(style_plotly_figure(fig_trend), width="stretch")
 
@@ -135,8 +135,8 @@ def render(repo: SkyGuardRepository) -> None:
                 x="object_type",
                 y="count",
                 color="object_type",
-                color_discrete_sequence=[THEME.accent_lime, THEME.status_normal, THEME.accent_amber, THEME.status_critical, "#7FA86E"],
-                title="Vehicle & Person Classification Breakdown",
+                color_discrete_sequence=[THEME.accent_orange, THEME.accent_steel, THEME.status_normal, THEME.status_warning, THEME.status_critical],
+                title="Detection Class Distribution",
             )
             fig_obj.update_layout(height=300, showlegend=False, xaxis_title="Object Class", yaxis_title="Detections")
             st.plotly_chart(style_plotly_figure(fig_obj), width="stretch")
@@ -145,9 +145,9 @@ def render(repo: SkyGuardRepository) -> None:
 
     sev_palette = {
         "Critical": THEME.status_critical,
-        "High": THEME.accent_amber,
-        "Medium": "#E4B363",
-        "Low": THEME.accent_lime,
+        "High": THEME.accent_orange,
+        "Medium": THEME.status_warning,
+        "Low": THEME.accent_steel,
         "Informational": THEME.status_normal,
     }
 
@@ -165,9 +165,9 @@ def render(repo: SkyGuardRepository) -> None:
             y="count",
             color="severity",
             color_discrete_map=sev_palette,
-            title="Alert Severity Distribution",
+            title="Incident Severity Breakdown",
         )
-        fig_sev.update_layout(height=300, showlegend=False, xaxis_title="Severity", yaxis_title="Alerts")
+        fig_sev.update_layout(height=300, showlegend=False, xaxis_title="Severity", yaxis_title="Incidents")
         st.plotly_chart(style_plotly_figure(fig_sev), width="stretch")
 
     with col4:
@@ -183,8 +183,8 @@ def render(repo: SkyGuardRepository) -> None:
             y="location",
             color="alerts",
             orientation="h",
-            color_continuous_scale=[THEME.status_normal, THEME.accent_amber, THEME.status_critical],
-            title="Location Hotspots & Patrol Coverage",
+            color_continuous_scale=[THEME.accent_steel, THEME.accent_orange, THEME.status_critical],
+            title="Location Coverage & Incident Concentration",
         )
         fig_loc.update_layout(height=300, xaxis_title="Frames Processed", yaxis_title="Property Zone")
         st.plotly_chart(style_plotly_figure(fig_loc), width="stretch")
@@ -198,8 +198,8 @@ def render(repo: SkyGuardRepository) -> None:
             values="Count",
             hole=0.45,
             color="Category",
-            color_discrete_map={"People": THEME.accent_amber, "Vehicles": THEME.accent_lime},
-            title="People vs. Vehicle Detections",
+            color_discrete_map={"People": THEME.accent_steel, "Vehicles": THEME.accent_orange},
+            title="People vs. Vehicle Comparison",
         )
         fig_pv.update_layout(height=285)
         st.plotly_chart(style_plotly_figure(fig_pv), width="stretch")
@@ -215,13 +215,14 @@ def render(repo: SkyGuardRepository) -> None:
                 y="alerts",
                 color="severity",
                 color_discrete_map=sev_palette,
-                title="Incident & Critical Alert Trend by Hour",
+                title="Incident Trends by Patrol Hour",
             )
-            fig_ct.update_layout(height=285, xaxis_title="Hour of Day", yaxis_title="Alerts Triggered")
+            fig_ct.update_layout(height=285, xaxis_title="Hour of Day", yaxis_title="Incidents Triggered")
             st.plotly_chart(style_plotly_figure(fig_ct), width="stretch")
         else:
             st.info("No alerts in the selected hour/location filter.")
 
+    render_section_title("Vehicle Correlation Ledger", "Strict plate / fleet ID verification across sightings & zones")
     tab_rep, tab_multi = st.tabs(["Confirmed Repeated Vehicles", "Multi-Location Vehicles"])
     with tab_rep:
         if not repeated:

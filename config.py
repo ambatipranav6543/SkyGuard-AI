@@ -148,27 +148,29 @@ class SecurityConfig:
 
 @dataclass(frozen=True)
 class ThemePalette:
-    """Industrial Graphite + Tactical Olive + Signal Lime aerospace SOC palette."""
+    """SKYGUARD 2.0 Light Aerospace SaaS + Modern Mission Control palette."""
 
-    # Core tactical surface & accent tokens
-    bg_primary: str = "#171B17"
-    bg_secondary: str = "#202720"
-    bg_elevated: str = "#293229"
-    border_tactical: str = "#3A4539"
-    accent_lime: str = "#C5F36A"
-    accent_amber: str = "#D68A43"
-    text_primary: str = "#F0F1E8"
-    text_muted: str = "#A5B09E"
-    status_normal: str = "#91D6A2"
-    status_warning: str = "#D68A43"
-    status_critical: str = "#FF625C"
+    # Core light-theme surface & accent tokens
+    bg_primary: str = "#F5F6F3"       # Warm off-white background canvas
+    bg_secondary: str = "#FFFFFF"     # Pure white primary surfaces
+    bg_elevated: str = "#ECEFE8"      # Subtle warm stone structural inset
+    border_tactical: str = "#DCE0D8"  # Crisp hairline soft grey border
+    accent_orange: str = "#F07836"    # Primary accent: Aerospace orange
+    accent_steel: str = "#557D99"     # Secondary accent: Steel blue
+    text_primary: str = "#202522"     # Primary text: Deep graphite
+    text_muted: str = "#778078"       # Secondary text: Muted grey
+    status_normal: str = "#2D7A56"    # Success / Nominal: Muted green
+    status_warning: str = "#C97A2B"   # Elevated / Warning: Clean amber-ochre
+    status_critical: str = "#C8372D"  # Critical: Professional crimson red
 
     # Backward-compatible attribute aliases referenced across existing modules
-    background_navy: str = "#171B17"
-    surface_charcoal: str = "#202720"
-    card_slate: str = "#293229"
-    border_subtle: str = "#3A4539"
-    accent_cyan: str = "#C5F36A"
+    accent_lime: str = "#F07836"
+    accent_amber: str = "#C97A2B"
+    background_navy: str = "#F5F6F3"
+    surface_charcoal: str = "#FFFFFF"
+    card_slate: str = "#ECEFE8"
+    border_subtle: str = "#DCE0D8"
+    accent_cyan: str = "#557D99"
 
 
 def _get_env_or_secret(key: str, default: str | None = None) -> str | None:

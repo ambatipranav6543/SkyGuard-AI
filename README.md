@@ -1,9 +1,9 @@
-# SkyGuard AI — Agentic Drone Security Analyst
+# SKYGUARD 2.0 — Autonomous Aerial Intelligence Operations Platform
 
 > **FlytBase Agentic AI Engineer Hiring Assignment**<br/>
 > **Live Demo:** https://skyguard-ai-pranav.streamlit.app/ | **GitHub:** https://github.com/ambatipranav6543/SkyGuard-AI | **Developer:** Ambati Ganga Siva Sai Pranav
 >
-> An enterprise-styled, SQLite-grounded commercial property security operations platform combining simulated autonomous drone telemetry, multi-frame detection & reasoning, deduplicated alert rules, an evidence-backed Agentic AI Security Assistant, and an 8-page dark SOC Streamlit dashboard.
+> A light-mode Aerospace SaaS & Modern Mission Control platform backed by SQLite telemetry, multi-frame detection & epistemic reasoning, deduplicated security incident rules, a grounded AI Intelligence investigation workspace with live evidence panels, and 8 interactive operational modules.
 
 ---
 
@@ -27,7 +27,7 @@ Commercial and industrial facilities increasingly rely on docked autonomous dron
 - **Configurable Alert Engine (`engine/alert_engine.py`, `config.py`):** 5-level severity scale (`Critical`, `High`, `Medium`, `Low`, `Informational`), configurable thresholds and keywords in `SecurityConfig`, supporting frame traceability (`alert_frames`), and duplicate alert prevention via cooldown windows and incident resolution.
 - **Indexed SQLite Persistence & Pagination (`database/schema.py`, `database/repository.py`):** 5 core tables (`frames`, `telemetry`, `detections`, `events`, `alerts`) plus normalized `alert_frames` join table, 19 `idx_*` B-tree indexes, paginated query helpers, multi-location vehicle SQL, and idempotent re-ingestion (`delete_frame_derived_records`).
 - **SQLite-Grounded Agentic AI Assistant (`agents/tools.py`, `agents/security_assistant.py`):** Intent identification -> 9 standardized parameterized query tools (`search_frames`, `search_detections`, `search_events`, `search_alerts`, `get_location_activity`, `get_vehicle_history`, `get_telemetry`, `get_monitoring_summary`, `get_alert_evidence`) -> multi-turn `ConversationContext` (e.g., `"Show all truck events."` → `"Which location had the most?"` → `"Were there any critical alerts there?"`) -> natural-language time-range parsing (`"between 10 PM and midnight"`) -> local deterministic fallback + optional `OPENAI_API_KEY` / `GEMINI_API_KEY`.
-- **Enterprise Dark SOC 8-Page Dashboard (`app.py`, `pages/`, `ui/`):** Glassmorphic dark-navy UI across Overview (Command Center + Project Architecture & Spec tab), Live Monitoring (with flight-path trajectory), Event Logs (time/object filters + pagination + epistemic inspector), Security Alerts (deduplication indicators, audit history, Acknowledge/Resolve), Frame Explorer, AI Security Assistant, Analytics (6 interactive Plotly charts), and System Health.
+- **Light Aerospace Mission Control 8-Module Platform (`app.py`, `pages/`, `ui/`):** Editorial off-white (`#F5F6F3`) & pure-white (`#FFFFFF`) workspace with Deep Graphite (`#202522`) typography, Aerospace Orange (`#F07836`) and Steel Blue (`#557D99`) accents, top operational mission bar, SVG iconography, and map-centered **Command Center**, **Live Drone Operations**, **Event Intelligence**, **Security Incidents**, **Frame Investigation**, **AI Intelligence** (with live Evidence & Retrieved Records panel), **Analytics** (7 Plotly charts including Zone-Based Threat Heatmap), and **System Diagnostics**.
 
 ---
 
@@ -149,15 +149,15 @@ SkyGuard-AI/
 
 ## 8. Test Cases & Actual Results
 
-All **39 automated tests** across 5 test modules pass with **0 failures** and **0 warnings**:
+All **41 automated tests** across 5 test modules pass with **0 failures** and **0 warnings**:
 
 - `tests/test_database.py` (7 tests): Schema/index creation, empty DB handling, frame/telemetry CRUD + cascades, time/object/location searches, conservative vehicle query, alert frame linking, pagination, time-range search, and multi-location vehicle queries.
 - `tests/test_engine.py` (8 tests): 32-frame patrol generation, blue truck & person detection + negation handling, telemetry timestamp validation, midnight loitering & restricted zones, conservative vehicle correlation, full SQLite ingestion, idempotent re-ingestion, and cross-frame association levels.
 - `tests/test_alerts.py` (7 tests): Configurable midnight loitering, restricted zones, normal activity zero-false-alerts, confirmed vs. unverified repeated vehicles, cooldown & resolved-incident reopening, evidence linking, 5 severity levels, 32-frame pipeline.
 - `tests/test_assistant.py` (11 tests): Object/person counts, truck/repeated/multi-location vehicle queries, midnight & critical alerts + evidence/explanation, location/hotspot/investigation queries, 10 PM–midnight time window, 3-turn contextual follow-up chain, standardized reusable tools, summary formatting, empty DB honesty, out-of-scope refusal.
-- `tests/test_dashboard.py` (6 tests): Single-seed non-duplication, all 8 pages rendering without exceptions, empty-DB resilience across all 8 pages, Live Monitoring step simulation, AI Assistant chat + follow-up, Alert Acknowledge SQLite update.
+- `tests/test_dashboard.py` (8 tests): Single-seed non-duplication, all 8 pages rendering without exceptions, empty-DB resilience across all 8 pages, Live Drone Operations step simulation, AI Intelligence chat + Evidence Panel, Alert Acknowledge SQLite update, SKYGUARD 2.0 Light Aerospace Command Center & Zone-Based Threat Heatmap, and Frame Investigation alert linkage.
 
-Additionally, live headless Microsoft Edge verification against `streamlit run app.py` confirmed all 8 pages, `Project Architecture & Spec` tab, Live Monitoring controls, Event Logs pagination, Security Alerts, Frame Explorer, Analytics (6 Plotly charts), 5 live AI Assistant prompts, System Health, and mobile viewport (`390x844`, `0px` horizontal overflow) rendered with `0` page/console errors.
+Additionally, live headless Microsoft Edge + Playwright verification against `streamlit run app.py` confirmed all 8 operational modules, `Project Architecture & Spec` tab, top mission control bar, interactive property map, Live Drone Operations controls, Event Intelligence pagination, Security Incidents Acknowledge/Resolve + detection evidence, Frame Investigation, Analytics (7 Plotly charts including Zone-Based Threat Heatmap), 5 live AI Intelligence prompts + Evidence Panel, System Diagnostics, and mobile viewport (`390x844`, `0px` horizontal overflow) rendered with `0` page/console errors.
 
 ---
 

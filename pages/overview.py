@@ -1,4 +1,4 @@
-"""Page 1: SKYGUARD Autonomous Aerial Intelligence Command Center."""
+"""Page 1: SKYGUARD 2.0 Mission Control Command Center."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ import streamlit as st
 
 from config import SECURITY_CONFIG, THEME
 from database.repository import SkyGuardRepository
+from simulator.drone_simulator import ZONE_MAP
+from ui.map_view import build_property_tactical_map
 from ui.styles import (
     ICONS,
     render_kpi_card,
@@ -22,7 +24,7 @@ from ui.styles import (
 
 
 def _render_command_center(repo: SkyGuardRepository) -> None:
-    """Render asymmetric tactical overview with posture, drone state, zones, and critical panel."""
+    """Render aerospace command center with hero, metrics strip, centerpiece map, incidents, and timeline."""
     summary = repo.get_analytics_summary()
     sev_breakdown = repo.get_alert_severity_breakdown()
     events = repo.list_events(limit=500)
@@ -36,137 +38,106 @@ def _render_command_center(repo: SkyGuardRepository) -> None:
     open_elevated = [a for a in open_alerts if a["severity"].lower() in {"high", "medium", "warning"}]
 
     if summary["total_frames"] == 0:
-        status_label = "STANDBY / NO TELEMETRY"
+        status_label = "STANDBY · NO TELEMETRY"
         status_color = THEME.text_muted
-        status_msg = "SQLite database is empty. Load demo patrol data or start Live Monitoring."
+        status_msg = "SQLite database is empty. Load demo patrol data or step through Live Drone Operations."
         pill_txt = "IDLE"
     elif open_critical:
         status_label = "CRITICAL THREAT POSTURE"
         status_color = THEME.status_critical
-        status_msg = f"{len(open_critical)} open Critical incident(s) require immediate operator response."
+        status_msg = f"{len(open_critical)} open Critical incident(s) require immediate security operator action."
         pill_txt = "Critical"
     elif open_elevated:
-        status_label = "ELEVATED WATCH"
-        status_color = THEME.accent_amber
-        status_msg = f"{len(open_elevated)} open elevated alert(s) awaiting operator review."
+        status_label = "ELEVATED WATCH POSTURE"
+        status_color = THEME.status_warning
+        status_msg = f"{len(open_elevated)} elevated incident(s) active across monitored perimeter zones."
         pill_txt = "Medium"
     else:
         status_label = "PERIMETER NOMINAL"
         status_color = THEME.status_normal
-        status_msg = "All monitored commercial zones operating within normal parameters."
+        status_msg = "All monitored commercial zones operating within normal patrol thresholds."
         pill_txt = "Informational"
 
-    # Top Command Banner: Property Posture + Drone Operational Status
-    post_col, drone_col = st.columns([1.65, 1.0])
-    with post_col:
+    # A. Hero Section: Autonomous Aerial Intelligence Posture + Active Drone Telemetry
+    hero_l, hero_r = st.columns([1.45, 1.0])
+    with hero_l:
         st.markdown(
-            f'<div class="sg-banner" style="border-left: 4px solid {status_color}; margin-bottom:0.75rem; height:100%;">'
+            f'<div class="sg-hero-panel" style="border-left: 3px solid {status_color};">'
+            '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.6rem; flex-wrap:wrap;">'
             "<div>"
-            f'<div class="sg-mono" style="font-size:0.68rem; color:{THEME.text_muted}; text-transform:uppercase; letter-spacing:0.08em;">Property Security Posture</div>'
-            f'<div class="sg-display" style="font-size:1.12rem; font-weight:700; color:{status_color}; margin-top:3px;">{html.escape(status_label)}</div>'
-            f'<div style="font-size:0.84rem; color:{THEME.text_primary}; margin-top:2px;">{html.escape(status_msg)}</div>'
+            f'<div class="sg-mono" style="font-size:0.66rem; color:{THEME.text_muted}; text-transform:uppercase; letter-spacing:0.08em;">'
+            "Autonomous Aerial Intelligence · Mission Patrol DEC-03</div>"
+            f'<div class="sg-display" style="font-size:1.18rem; font-weight:700; color:{status_color}; margin-top:4px;">{html.escape(status_label)}</div>'
+            f'<div style="font-size:0.84rem; color:{THEME.text_primary}; margin-top:4px;">{html.escape(status_msg)}</div>'
             "</div>"
-            f"<div>{severity_badge_html(pill_txt)}</div>"
+            f'<div>{severity_badge_html(pill_txt)}</div>'
+            "</div>"
             "</div>",
             unsafe_allow_html=True,
         )
-    with drone_col:
+    with hero_r:
+        drone_id = latest_tel["drone_id"] if latest_tel else "SKYGUARD-DRONE-01"
         drone_mode = latest_tel["flight_mode"] if latest_tel else "DOCKED_STANDBY"
         drone_zone = latest_tel["location"] if latest_tel else "Drone Dock Pad"
-        drone_bat = f"{latest_tel['battery_pct']:.1f}%" if latest_tel else "100.0%"
         drone_alt = f"{latest_tel['altitude_m']:.1f}m" if latest_tel else "0.0m"
+        drone_bat = f"{latest_tel['battery_pct']:.1f}%" if latest_tel else "100.0%"
+        last_update = latest_tel["timestamp"] if latest_tel else "No packets yet"
         st.markdown(
-            f'<div class="sg-banner" style="border-left: 3px solid {THEME.accent_lime}; margin-bottom:0.75rem; height:100%;">'
-            "<div>"
-            f'<div class="sg-mono" style="font-size:0.68rem; color:{THEME.text_muted}; text-transform:uppercase; letter-spacing:0.08em;">Drone Operational Status</div>'
-            f'<div class="sg-mono" style="font-size:0.95rem; font-weight:700; color:{THEME.accent_lime}; margin-top:3px;">{html.escape(drone_mode)}</div>'
-            f'<div class="sg-mono" style="font-size:0.76rem; color:{THEME.text_primary}; margin-top:2px;">'
-            f'Sector: {html.escape(drone_zone)} · Alt: {drone_alt} · Bat: {drone_bat}</div>'
+            f'<div class="sg-hero-panel" style="border-left: 3px solid {THEME.accent_orange};">'
+            '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">'
+            f'<span class="sg-mono" style="font-size:0.66rem; color:{THEME.text_muted}; text-transform:uppercase; letter-spacing:0.08em;">'
+            f'Active Drone Status · {html.escape(drone_id)}</span>'
+            f'{ICONS["drone"]}'
             "</div>"
-            f"<div>{ICONS['drone']}</div>"
+            f'<div class="sg-display" style="font-size:1.08rem; font-weight:700; color:{THEME.text_primary}; margin-top:4px;">'
+            f'{html.escape(drone_mode)} · <span style="color:{THEME.accent_steel};">{html.escape(drone_zone)}</span></div>'
+            f'<div class="sg-mono" style="font-size:0.74rem; color:{THEME.text_muted}; margin-top:5px;">'
+            f'Alt: {drone_alt} · Bat: {drone_bat} · Last Update: {html.escape(last_update)}</div>'
             "</div>",
             unsafe_allow_html=True,
         )
 
-    # Strong Asymmetric Visual Hierarchy: 1 Hero Threat Panel + 3 Compact Readouts
-    h_col, m1_col, m2_col, m3_col = st.columns([1.6, 1.0, 1.0, 1.0])
-    with h_col:
-        crit_col = THEME.status_critical if sev_breakdown["Critical"] else THEME.status_normal
-        st.markdown(
-            f'<div class="sg-hero-panel" style="border-left-color:{crit_col};">'
-            f'<div class="sg-kpi-label">Critical Incident Counter &amp; Severity Matrix</div>'
-            '<div style="display:flex; align-items:baseline; gap:0.75rem;">'
-            f'<span class="sg-display" style="font-size:2rem; font-weight:700; color:{crit_col};">{sev_breakdown["Critical"]}</span>'
-            f'<span class="sg-mono" style="font-size:0.78rem; color:{THEME.text_muted};">CRITICAL · {summary["open_alerts"]} OPEN TOTAL</span>'
-            "</div>"
-            f'<div class="sg-mono" style="font-size:0.72rem; color:{THEME.text_primary}; margin-top:6px;">'
-            f'HIGH: <span style="color:#E67E45;">{sev_breakdown["High"]}</span> &nbsp;|&nbsp; '
-            f'MED: <span style="color:{THEME.accent_amber};">{sev_breakdown["Medium"]}</span> &nbsp;|&nbsp; '
-            f'LOW: <span style="color:{THEME.accent_lime};">{sev_breakdown["Low"]}</span> &nbsp;|&nbsp; '
-            f'INFO: <span style="color:{THEME.status_normal};">{sev_breakdown["Informational"]}</span>'
-            "</div>"
-            "</div>",
-            unsafe_allow_html=True,
-        )
-    with m1_col:
-        render_kpi_card(
-            "Frames & Detections",
-            f"{summary['total_frames']} / {summary['total_objects']}",
-            "Simulated frames / total objects",
-            THEME.accent_lime,
-        )
-    with m2_col:
-        render_kpi_card(
-            "People / Vehicles",
-            f"{summary['person_count']} / {summary['vehicle_count']}",
-            "Person vs. vehicle sightings",
-            THEME.status_normal,
-        )
-    with m3_col:
-        active_zones = len({f["location"] for f in frames})
-        render_kpi_card(
-            "Patrolled Sectors",
-            active_zones,
-            f"{len(events)} contextual events logged",
-            THEME.accent_amber if open_elevated else THEME.status_normal,
-        )
+    st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
 
-    st.markdown("<div style='height:0.8rem;'></div>", unsafe_allow_html=True)
+    # B. Operational Metrics Strip (Compact 6-column HUD)
+    m_cols = st.columns(6)
+    metrics_spec = [
+        ("Frames Processed", summary["total_frames"], f"of {len(ZONE_MAP)} zones", THEME.accent_steel),
+        ("Total Detections", summary["total_objects"], "SQLite indexed", THEME.accent_steel),
+        ("People Detected", summary["person_count"], "Sighting records", THEME.status_warning),
+        ("Vehicles Detected", summary["vehicle_count"], "Trucks / cars / vans", THEME.accent_orange),
+        ("Active Incidents", summary["open_alerts"], "Open operator queue", THEME.status_warning if summary["open_alerts"] else THEME.status_normal),
+        ("Critical Incidents", sev_breakdown["Critical"], "Priority response", THEME.status_critical if sev_breakdown["Critical"] else THEME.status_normal),
+    ]
+    for col, (lbl, val, sub, col_accent) in zip(m_cols, metrics_spec):
+        with col:
+            render_kpi_card(lbl, val, sub, col_accent)
+
+    st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
 
     if not events:
-        st.info("No patrol events recorded yet. Use Live Monitoring or Reload 32-Frame Demo in the sidebar.")
+        st.info("No patrol events recorded yet. Open Live Drone Operations or click Reload 32-Frame Demo in the sidebar.")
         return
 
-    col_left, col_right = st.columns([1.35, 1.0])
+    # C. Visual Centerpiece Map + D. Incident Intelligence Sidebar Column
+    center_col, intel_col = st.columns([1.48, 1.0])
 
-    with col_left:
-        render_section_title("Patrol Activity Timeline", "Chronological events by sector")
-        df_events = pd.DataFrame(events)
-        df_events["timestamp_dt"] = pd.to_datetime(df_events["timestamp"])
-        df_events["severity_label"] = df_events["severity"].str.capitalize()
-        color_map = {
-            "Critical": THEME.status_critical,
-            "Warning": THEME.accent_amber,
-            "Normal": THEME.status_normal,
-        }
-        fig = px.scatter(
-            df_events,
-            x="timestamp_dt",
-            y="location",
-            color="severity_label",
-            color_discrete_map=color_map,
-            hover_data=["frame_id", "event_type", "summary"],
+    with center_col:
+        latest_gps = (
+            f"GPS {latest_tel['latitude']:.5f}, {latest_tel['longitude']:.5f} · {latest_tel['location']}"
+            if latest_tel
+            else "No GPS fix"
         )
-        fig.update_traces(marker=dict(size=10, symbol="diamond", line=dict(width=1, color=THEME.bg_primary)))
-        fig.update_layout(height=300, xaxis_title="Timestamp", yaxis_title="Sector")
-        st.plotly_chart(style_plotly_figure(fig), width="stretch")
+        render_section_title("Property Tactical Map & Threat Overlay", latest_gps)
+        fig_map = build_property_tactical_map(telemetry_rows, alerts, height=430)
+        st.plotly_chart(fig_map, width="stretch")
 
-        render_section_title("Zone-Level Threat Indicators", "Frames & alert posture per sector")
+        render_section_title("Zone-Level Threat Indicators", "Coverage, patrol density, and posture per sector")
         df_frames = pd.DataFrame(frames)
         zone_counts = df_frames.groupby("location").size().to_dict()
         alerts_by_zone: dict[str, list[dict]] = {}
-        for a in alerts:
-            alerts_by_zone.setdefault(a["location"], []).append(a)
+        for alr in alerts:
+            alerts_by_zone.setdefault(alr["location"], []).append(alr)
 
         sorted_zones = sorted(
             zone_counts.keys(),
@@ -177,85 +148,105 @@ def _render_command_center(repo: SkyGuardRepository) -> None:
             ),
             reverse=True,
         )
-        for z in sorted_zones:
+        z_left, z_right = st.columns(2)
+        for idx, z in enumerate(sorted_zones):
             z_alerts = alerts_by_zone.get(z, [])
             z_crit = sum(1 for a in z_alerts if a["severity"].lower() == "critical")
             z_elev = sum(1 for a in z_alerts if a["severity"].lower() in {"high", "medium"})
-            if z_crit > 0:
-                tag = severity_badge_html("Critical")
-            elif z_elev > 0:
-                tag = severity_badge_html("Medium")
-            else:
-                tag = severity_badge_html("Informational")
-            restricted_mark = " · RESTRICTED" if z in SECURITY_CONFIG.restricted_zones else ""
-            st.markdown(
-                '<div class="sg-zone-row">'
-                f'<span><strong>{html.escape(z)}</strong>'
-                f'<span class="sg-mono" style="font-size:0.68rem; color:{THEME.text_muted};">{html.escape(restricted_mark)}</span></span>'
-                f'<span class="sg-mono" style="font-size:0.74rem; color:{THEME.text_muted};">'
-                f'FRM:{zone_counts[z]} · ALR:{len(z_alerts)} &nbsp; {tag}</span>'
-                "</div>",
-                unsafe_allow_html=True,
+            badge = (
+                severity_badge_html("Critical")
+                if z_crit > 0
+                else (severity_badge_html("Medium") if z_elev > 0 else severity_badge_html("Informational"))
             )
-
-    with col_right:
-        render_section_title("Critical Alert Investigation Panel", f"{len(open_critical)} open critical")
-        if not open_critical:
-            st.success("No open Critical alerts requiring investigation.")
-        else:
-            top_crit = open_critical[0]
-            crit_frames = ", ".join(top_crit["supporting_frame_ids"])
-            st.markdown(
-                f'<div class="sg-card" style="border-left: 4px solid {THEME.status_critical};">'
-                '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem;">'
-                f'<strong class="sg-mono" style="color:{THEME.status_critical};">{html.escape(top_crit["alert_id"])} · {html.escape(top_crit["location"])}</strong>'
-                f'{severity_badge_html("Critical")}'
-                "</div>"
-                f'<div style="font-weight:600; color:{THEME.text_primary}; margin-top:4px;">{html.escape(top_crit["title"])}</div>'
-                f'<div style="font-size:0.82rem; color:{THEME.text_muted}; margin-top:5px; line-height:1.5;">'
-                f'<strong>Trigger:</strong> {html.escape(top_crit["reason"])}<br/>'
-                f'<strong>Action:</strong> {html.escape(top_crit["recommended_action"])}<br/>'
-                f'<strong>Evidence Frames:</strong> <code>{html.escape(crit_frames)}</code></div>'
-                "</div>",
-                unsafe_allow_html=True,
-            )
-
-        render_section_title("Recent Incidents", "Latest SQLite alerts")
-        if not alerts:
-            st.success("No security alerts triggered in the current dataset.")
-        else:
-            for alert in alerts[:5]:
-                frames_str = ", ".join(alert["supporting_frame_ids"])
+            restricted_txt = " · RESTRICTED" if z in SECURITY_CONFIG.restricted_zones else ""
+            target_col = z_left if idx % 2 == 0 else z_right
+            with target_col:
                 st.markdown(
-                    '<div class="sg-card">'
-                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap;">'
-                    f'<strong>{html.escape(alert["alert_id"])} · {html.escape(alert["location"])}</strong>'
-                    f'<span>{severity_badge_html(alert["severity"])} {status_pill_html(alert["status"])}</span>'
-                    "</div>"
-                    f'<div style="font-size:0.84rem; margin-top:0.3rem; color:{THEME.text_primary};">{html.escape(alert["title"])}</div>'
-                    f'<div class="sg-mono" style="font-size:0.72rem; margin-top:0.28rem; color:{THEME.text_muted};">'
-                    f'{html.escape(alert["timestamp"])} · Frames: <code>{html.escape(frames_str)}</code>'
-                    "</div>"
+                    '<div class="sg-zone-row">'
+                    f'<span><strong>{html.escape(z)}</strong>'
+                    f'<span class="sg-mono" style="font-size:0.66rem; color:{THEME.text_muted};">{html.escape(restricted_txt)}</span></span>'
+                    f'<span class="sg-mono" style="font-size:0.71rem; color:{THEME.text_muted};">'
+                    f'FRM:{zone_counts[z]} · ALR:{len(z_alerts)} &nbsp; {badge}</span>'
                     "</div>",
                     unsafe_allow_html=True,
                 )
 
+    with intel_col:
+        render_section_title("Critical Incidents", f"{len(open_critical)} open critical")
+        if not open_critical:
+            st.success("No open Critical alerts requiring immediate intervention.")
+        else:
+            for top_crit in open_critical[:2]:
+                crit_frames = ", ".join(top_crit["supporting_frame_ids"])
+                st.markdown(
+                    f'<div class="sg-card" style="border-left: 3px solid {THEME.status_critical};">'
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap;">'
+                    f'<strong class="sg-mono" style="color:{THEME.status_critical}; font-size:0.84rem;">'
+                    f'{html.escape(top_crit["alert_id"])} · {html.escape(top_crit["location"])}</strong>'
+                    f'{severity_badge_html("Critical")}'
+                    "</div>"
+                    f'<div style="font-weight:600; color:{THEME.text_primary}; font-size:0.9rem; margin-top:4px;">{html.escape(top_crit["title"])}</div>'
+                    f'<div style="font-size:0.79rem; color:{THEME.text_muted}; margin-top:4px; line-height:1.5;">'
+                    f'<strong style="color:{THEME.text_primary};">Action:</strong> {html.escape(top_crit["recommended_action"])}<br/>'
+                    f'<strong style="color:{THEME.text_primary};">Frames:</strong> <code>{html.escape(crit_frames)}</code></div>'
+                    "</div>",
+                    unsafe_allow_html=True,
+                )
+
+        render_section_title("Recent Security Events & Alerts", "SQLite corroborated feed")
+        for alert in alerts[:4]:
+            frames_str = ", ".join(alert["supporting_frame_ids"])
+            st.markdown(
+                '<div class="sg-card" style="padding:0.65rem 0.85rem; margin-bottom:0.45rem;">'
+                '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap;">'
+                f'<strong style="font-size:0.84rem; color:{THEME.text_primary};">{html.escape(alert["alert_id"])} · {html.escape(alert["location"])}</strong>'
+                f'<span>{severity_badge_html(alert["severity"])} {status_pill_html(alert["status"])}</span>'
+                "</div>"
+                f'<div style="font-size:0.81rem; margin-top:0.25rem; color:{THEME.text_primary};">{html.escape(alert["title"])}</div>'
+                f'<div class="sg-mono" style="font-size:0.7rem; margin-top:0.25rem; color:{THEME.text_muted};">'
+                f'{html.escape(alert["timestamp"])} · Frames: <code>{html.escape(frames_str)}</code></div>'
+                "</div>",
+                unsafe_allow_html=True,
+            )
+
+    # E. Mission Timeline (Chronological Activity across Detections, Movements, Incidents)
+    render_section_title("Mission Timeline", "Chronological drone movements, object detections, and security incidents")
+    df_events = pd.DataFrame(events)
+    df_events["timestamp_dt"] = pd.to_datetime(df_events["timestamp"])
+    df_events["severity_label"] = df_events["severity"].str.capitalize()
+    color_map = {
+        "Critical": THEME.status_critical,
+        "Warning": THEME.status_warning,
+        "Normal": THEME.status_normal,
+    }
+    fig_tl = px.scatter(
+        df_events,
+        x="timestamp_dt",
+        y="location",
+        color="severity_label",
+        color_discrete_map=color_map,
+        hover_data=["frame_id", "event_type", "summary"],
+    )
+    fig_tl.update_traces(marker=dict(size=10, symbol="diamond", line=dict(width=1, color="#FFFFFF")))
+    fig_tl.update_layout(height=280, xaxis_title="Mission Timestamp", yaxis_title="Property Zone")
+    st.plotly_chart(style_plotly_figure(fig_tl), width="stretch")
+
 
 def _render_project_architecture() -> None:
-    """Render technical architecture, database, AI workflow, and transparency section."""
+    """Render SKYGUARD 2.0 technical architecture, workflow pipeline, and data transparency."""
     render_section_title("Architecture & System Transparency")
     st.markdown(
         '<div class="sg-card">'
-        f'<div style="font-size:0.92rem; color:{THEME.text_primary}; font-weight:700;">SKYGUARD — Autonomous Aerial Intelligence Command Center</div>'
+        f'<div style="font-size:0.95rem; color:{THEME.text_primary}; font-weight:700;">SKYGUARD 2.0 — Autonomous Aerial Intelligence Operations Platform</div>'
         f'<p style="font-size:0.84rem; color:{THEME.text_muted}; margin:0.4rem 0 0.6rem 0;">'
-        "Designed for docked commercial security drones. Correlates simulated text frame observations with GPS/altitude telemetry, "
-        "maintains cross-frame context while separating Observation, Inference, and Uncertainty, prevents duplicate alerts via cooldowns, "
-        "and exposes 9 parameterized SQLite tools to a grounded AI Security Assistant with local deterministic fallback."
+        "Built for commercial drone-in-a-box security operations. Pairs simulated patrol observations with GPS/altitude telemetry, "
+        "separates Observation, Inference, and Uncertainty across frames, prevents alert fatigue with cooldown deduplication, "
+        "and backs a grounded AI Intelligence workspace with 9 parameterized SQLite tools."
         "</p>"
-        f'<div class="sg-mono" style="font-size:0.76rem; color:{THEME.text_muted};">'
+        f'<div class="sg-mono" style="font-size:0.75rem; color:{THEME.text_muted};">'
         f'Developer: <strong style="color:{THEME.text_primary};">Ambati Ganga Siva Sai Pranav</strong> &nbsp;|&nbsp; '
-        f'<a href="https://github.com/ambatipranav6543/SkyGuard-AI" target="_blank" style="color:{THEME.accent_lime};">GitHub Repository</a> &nbsp;|&nbsp; '
-        f'<a href="https://skyguard-ai-pranav.streamlit.app/" target="_blank" style="color:{THEME.accent_lime};">Live Demo App</a>'
+        f'<a href="https://github.com/ambatipranav6543/SkyGuard-AI" target="_blank" style="color:{THEME.accent_steel}; font-weight:600;">GitHub Repository</a> &nbsp;|&nbsp; '
+        f'<a href="https://skyguard-ai-pranav.streamlit.app/" target="_blank" style="color:{THEME.accent_steel}; font-weight:600;">Live Demo App</a>'
         "</div>"
         "</div>",
         unsafe_allow_html=True,
@@ -275,8 +266,8 @@ def _render_project_architecture() -> None:
     for col, (head, desc) in zip(c_row1 + c_row2, stages):
         with col:
             st.markdown(
-                '<div class="sg-card" style="min-height:105px;">'
-                f'<div class="sg-mono" style="font-size:0.78rem; font-weight:700; color:{THEME.accent_lime};">{html.escape(head)}</div>'
+                '<div class="sg-card" style="min-height:102px;">'
+                f'<div class="sg-mono" style="font-size:0.76rem; font-weight:700; color:{THEME.accent_orange};">{html.escape(head)}</div>'
                 f'<div style="font-size:0.8rem; color:{THEME.text_primary}; margin-top:5px;">{html.escape(desc)}</div>'
                 "</div>",
                 unsafe_allow_html=True,
@@ -298,7 +289,7 @@ def _render_project_architecture() -> None:
     with col_b:
         render_section_title("Simulation Boundary & Limitations")
         st.markdown(
-            f'<div class="sg-card" style="border-left: 3px solid {THEME.accent_amber};">'
+            f'<div class="sg-card" style="border-left: 3px solid {THEME.status_warning};">'
             f'<ul style="margin:0; padding-left:18px; font-size:0.82rem; color:{THEME.text_primary}; line-height:1.65;">'
             "<li><strong>Simulated Perception:</strong> Text-based simulated drone observations (not real-time video computer vision).</li>"
             "<li><strong>Zone Continuity:</strong> Multi-frame tracking uses property zone continuity rather than pixel Re-ID embeddings.</li>"
@@ -312,14 +303,14 @@ def _render_project_architecture() -> None:
 
 
 def render(repo: SkyGuardRepository) -> None:
-    """Render the SKYGUARD Overview command center and Architecture transparency tab."""
+    """Render SKYGUARD 2.0 Command Center and Architecture transparency views."""
     render_page_header(
-        "Command Center Overview",
-        "Autonomous aerial security posture, zone threat matrix, critical incident triage, and timeline intelligence.",
+        "Command Center",
+        "Autonomous aerial security posture, interactive property tactical map, incident intelligence, and mission timeline.",
         icon_name="radar",
     )
 
-    tab_cmd, tab_arch = st.tabs(["Command Center", "Project Architecture & Spec"])
+    tab_cmd, tab_arch = st.tabs(["Mission Command Center", "Project Architecture & Spec"])
     with tab_cmd:
         _render_command_center(repo)
     with tab_arch:

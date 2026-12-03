@@ -1,4 +1,4 @@
-"""Page 3: Security Event Investigation Ledger."""
+"""Page 3: Event Intelligence Investigation Ledger."""
 
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ from ui.styles import render_kpi_card, render_page_header, render_section_title
 def render(repo: SkyGuardRepository) -> None:
     """Render searchable, paginated SQLite event logs with epistemic reasoning."""
     render_page_header(
-        "Event Investigation Ledger",
+        "Event Intelligence",
         "Search and filter simulated patrol events by frame ID, object, location, event type, time range, and severity.",
-        icon_name="frame",
+        icon_name="events",
     )
 
     events = repo.list_events(limit=1000)
@@ -113,11 +113,11 @@ def render(repo: SkyGuardRepository) -> None:
 
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        render_kpi_card("Matching Events", len(filtered), f"of {len(events)} total", THEME.accent_lime)
+        render_kpi_card("Matching Events", len(filtered), f"of {len(events)} total", THEME.accent_steel)
     with c2:
         render_kpi_card("Critical Events", sum(1 for r in filtered if r["severity"] == "CRITICAL"), "High-risk observations", THEME.status_critical)
     with c3:
-        render_kpi_card("Warning Events", sum(1 for r in filtered if r["severity"] == "WARNING"), "Elevated activity", THEME.accent_amber)
+        render_kpi_card("Warning Events", sum(1 for r in filtered if r["severity"] == "WARNING"), "Elevated activity", THEME.status_warning)
     with c4:
         render_kpi_card("Normal Events", sum(1 for r in filtered if r["severity"] == "NORMAL"), "Routine patrol logs", THEME.status_normal)
 
@@ -153,24 +153,24 @@ def render(repo: SkyGuardRepository) -> None:
     col_o, col_i, col_u = st.columns(3)
     with col_o:
         st.markdown(
-            f'<div class="sg-card" style="border-top: 3px solid {THEME.status_normal}; min-height:130px;">'
-            f'<div class="sg-mono" style="font-size:0.72rem; font-weight:700; color:{THEME.status_normal}; text-transform:uppercase;">Direct Observation</div>'
+            f'<div class="sg-card" style="border-top: 2px solid {THEME.status_normal}; min-height:130px;">'
+            f'<div class="sg-mono" style="font-size:0.71rem; font-weight:700; color:{THEME.status_normal}; text-transform:uppercase;">Direct Observation</div>'
             f'<div style="font-size:0.83rem; color:{THEME.text_primary}; margin-top:6px;">{html.escape(match["observation"])}</div>'
             "</div>",
             unsafe_allow_html=True,
         )
     with col_i:
         st.markdown(
-            f'<div class="sg-card" style="border-top: 3px solid {THEME.accent_lime}; min-height:130px;">'
-            f'<div class="sg-mono" style="font-size:0.72rem; font-weight:700; color:{THEME.accent_lime}; text-transform:uppercase;">Cross-Frame Inference</div>'
+            f'<div class="sg-card" style="border-top: 2px solid {THEME.accent_steel}; min-height:130px;">'
+            f'<div class="sg-mono" style="font-size:0.71rem; font-weight:700; color:{THEME.accent_steel}; text-transform:uppercase;">Cross-Frame Inference</div>'
             f'<div style="font-size:0.83rem; color:{THEME.text_primary}; margin-top:6px;">{html.escape(match["inference"])}</div>'
             "</div>",
             unsafe_allow_html=True,
         )
     with col_u:
         st.markdown(
-            f'<div class="sg-card" style="border-top: 3px solid {THEME.accent_amber}; min-height:130px;">'
-            f'<div class="sg-mono" style="font-size:0.72rem; font-weight:700; color:{THEME.accent_amber}; text-transform:uppercase;">Uncertainty &amp; Limits</div>'
+            f'<div class="sg-card" style="border-top: 2px solid {THEME.status_warning}; min-height:130px;">'
+            f'<div class="sg-mono" style="font-size:0.71rem; font-weight:700; color:{THEME.status_warning}; text-transform:uppercase;">Uncertainty &amp; Limits</div>'
             f'<div style="font-size:0.83rem; color:{THEME.text_primary}; margin-top:6px;">{html.escape(match["uncertainty"])}</div>'
             "</div>",
             unsafe_allow_html=True,

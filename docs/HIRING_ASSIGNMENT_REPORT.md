@@ -1,81 +1,116 @@
-# SkyGuard AI — Hiring Assignment Engineering Report
+# SKYGUARD 2.0 — Hiring Assignment Engineering Report
 
 **Role:** FlytBase Agentic AI Engineer Hiring Assignment<br/>
-**Project:** SkyGuard AI (Agentic Drone Security Analyst)<br/>
+**Project:** SKYGUARD 2.0 — Autonomous Aerial Intelligence Operations Platform<br/>
 **Developer:** Ambati Ganga Siva Sai Pranav<br/>
 **Repository:** https://github.com/ambatipranav6543/SkyGuard-AI<br/>
 **Live Demo:** https://skyguard-ai-pranav.streamlit.app/
 
----
-
-## 1. Executive Summary & Approach
-
-SkyGuard AI was built incrementally across 7 engineering phases, prioritizing **reliability, explainability, strict grounding, and modular architecture** over surface-level UI mockups. Every dashboard metric, alert, and AI assistant response traces directly back to indexed SQLite records populated from a 32-frame 24-hour simulated drone patrol.
+> **Simulated Perception & Telemetry Disclosure:** SkyGuard simulates commercial drone-in-a-box perception using clearly labeled `[SIMULATED]` text-based frame observations and synthetic GPS/altitude/battery telemetry (`simulator/drone_simulator.py`). It does **not** ingest live drone video streams, perform real-time computer vision / neural detection, or fabricate synthetic imagery. All infrastructure persistence, SQLite queries, incident workflows, AI tool calls, and test results are real and verified.
 
 ---
 
-## 2. Key Technical Decisions
+## 1. Executive Summary & Architectural Philosophy
 
-### Why Python, Streamlit, and SQLite?
-- **Python 3.11:** Provides unified tooling across simulation, NLP pattern detection, stateful rule engines, SQLite access, and Pytest verification.
-- **Streamlit + Plotly:** Enables rapid delivery of an 8-page dark Security Operations Center (SOC) dashboard with native session state, responsive layouts, and interactive charts—plus `AppTest` integration testing.
-- **SQLite 3:** Requires zero external database provisioning (critical for reproducible local and Streamlit Community Cloud demos) while supporting foreign keys, cascading deletes, transactional writes, and 19 B-tree indexes.
+**SKYGUARD 2.0** transforms raw perimeter patrol observations and drone flight telemetry into structured, auditable, SQLite-grounded operational intelligence. Designed with a **Light Aerospace SaaS & Modern Mission Control** aesthetic (`#F5F6F3` off-white canvas, `#FFFFFF` structured panels, `#202522` Deep Graphite typography, `#F07836` Aerospace Orange and `#557D99` Steel Blue accents), the platform separates simulation inputs from deterministic storage, alert generation, and grounded AI investigation.
 
-### How Telemetry and Frame Data Are Associated
-In `engine/context_tracker.py`, `ContextReasoningEngine._validate_telemetry_association()` enforces a strict 1-to-1 contract before persistence: `frame_id`, `timestamp`, and `location` must match between the frame packet and telemetry packet (`telemetry` holds a `UNIQUE` foreign key on `frames(frame_id)`). Mismatches raise `ValueError` rather than silently storing misaligned drone coordinates.
-
-### How Context Is Maintained Across Frames
-1. **Person Gate Tracking:** `ContextReasoningEngine` and `SecurityAlertEngine` retain recent non-staff person sightings per zone inside a configurable 20-minute (`1200s`) sliding window. A single night sighting produces an informational/medium `night_activity` notice; consecutive sightings spanning `>= 180s` with stationary/lingering cues escalate to `Critical` `midnight_loitering`.
-2. **Observation vs. Inference vs. Uncertainty:** Every event row in SQLite records all three layers explicitly.
-3. **Conservative Vehicle Correlation:** Vehicles with verified identifiers (`KA-04-MN-8821`, `DLV-204`) are correlated as confirmed repeated visits. Vehicles sharing only visual attributes (`silver car`, `blue truck`) without visible plates are **never** merged as identical physical vehicles; instead, uncertainty notes and `Informational` alerts explicitly state that physical identity is not confirmed.
-
-### How the Agent Retrieves Database Evidence
-`SkyGuardAssistant` (`agents/security_assistant.py`) follows a **tool-first architecture**:
-1. Identify intent (`_identify_intent` + `ConversationContext` for 3-turn follow-ups such as *"Show all truck events."* → *"Which location had the most?"* → *"Were there any critical alerts there?"* plus natural-language time ranges like *"between 10 PM and midnight"*).
-2. Dispatch to 9 standardized parameterized methods in `SecurityDataTools` (`search_frames`, `search_detections`, `search_events`, `search_alerts`, `get_location_activity`, `get_vehicle_history`, `get_telemetry`, `get_monitoring_summary`, `get_alert_evidence`). **No LLM-generated SQL is ever executed.**
-3. Return structured responses citing exact timestamps, locations, supporting frame IDs (`FRM-...`), confidence/uncertainty, and recommended actions.
-4. Works 100% locally without API keys; optional `OPENAI_API_KEY` or `GEMINI_API_KEY` only summarizes already-verified SQLite JSON.
-
-### How False Alerts and Duplicate Alerts Are Handled
-- **False-Alert Prevention:**
-  - Negation-aware regex in `FrameObjectDetector` prevents `"zero people and zero vehicles present"` from emitting detections.
-  - Authorized staff cues (`guard`, `technicians`) and post-incident `"hazard shutdown"` inspections do not trigger intrusion or emergency alerts.
-  - `Loading Dock South` is excluded from `restricted_zones` so legitimate daytime deliveries produce zero false restricted-zone alerts.
-- **Duplicate Prevention:**
-  - `SecurityAlertEngine._save_or_dedup()` checks `alerts` via indexed `(dedup_key, status)` within `cooldown_minutes`.
-  - Continuing frames (e.g., `FRM-002`, `FRM-003`, `FRM-004` during midnight loitering) append to `alert_frames` on the existing alert instead of creating duplicate alerts.
-  - Marking an alert `resolved` or waiting past the cooldown window allows subsequent incidents to open fresh alerts.
+```text
+[32 Simulated Frames + GPS Telemetry]
+           │
+           ▼
+[engine/detector.py]         ──► Negation-aware person/vehicle/plate/attribute extraction
+           │
+           ▼
+[engine/context_tracker.py]  ──► 1:1 telemetry validation + Observation / Inference / Uncertainty
+           │
+           ├──► [database/repository.py] (SQLite 3: 6 tables, 19 idx_* B-tree indexes)
+           │
+           ▼
+[engine/alert_engine.py]     ──► 5-tier severity rules + dedup_key cooldown merging
+           │
+           ▼
+[agents/tools.py + assistant]──► 9 parameterized SQLite tools + 3-turn memory + zero-fabrication fallback
+           │
+           ▼
+[8-Module SKYGUARD 2.0 UI]   ──► Command Center | Live Ops | Events | Incidents | Frames | AI | Analytics | Diagnostics
+```
 
 ---
 
-## 3. Experiments & Observed Patrol Metrics
+## 2. SQLite Relational Architecture & Telemetry Association
 
-Running `run_patrol_pipeline()` over the 32 simulated frames (`FRM-001`–`FRM-032`) produced the following verified SQLite outputs:
-- **Frames & Telemetry Stored:** 32 frames, 32 synchronized telemetry rows
-- **Objects Detected:** 36 total detections (17 person detection events, 19 vehicle detections including blue trucks, delivery vans, and cars)
-- **Events Logged:** 32 contextual events
-- **Alerts Triggered:** 17 alerts linked via 28 `alert_frames` evidence records:
-  - `Critical`: 7 (2 midnight loitering clusters at Main Gate, 4 restricted-zone entries, 1 Fuel Depot emergency)
-  - `High`: 0 in default 24h patrol (verified separately in daytime restricted-vehicle & night suspicious unit tests)
-  - `Medium`: 3
-  - `Low`: 1
-  - `Informational`: 6 (confirmed repeated plate/fleet IDs + unconfirmed lookalike warnings)
-
----
-
-## 4. Verification Summary
-
-- **Automated Test Suite (`python -m pytest -v`):** **39 passed, 0 failed, 0 warnings** across database (7), engine (8), alert (7), assistant (11), and Streamlit `AppTest` dashboard (6) suites.
-- **Live Browser Verification (Headless Edge + Playwright against `streamlit run app.py`):** Verified all 8 redesigned SOC pages + `Project Architecture & Spec` tab, Live Monitoring `Reset -> Start -> Stop -> Ingest All 32 -> Refresh`, Event Logs pagination & filters, Security Alerts deduplication & evidence inspection, Frame Explorer, 6 Analytics Plotly charts, 5 live AI Assistant queries (including 3-turn follow-up memory & time-window filtering), System Health diagnostics, and mobile viewport responsiveness (`390x844`, `0px` horizontal overflow) with `0` console/page errors.
-- **Engineering Hardening Completed:** Added idempotent frame re-ingestion (`delete_frame_derived_records`), explicit cross-frame association levels (`single_observation`, `repeated_observation`, `confirmed_repeated_vehicle_identity`, `uncertain_association`), paginated SQLite queries, and glassmorphic dark-navy SOC UI components.
+- **Why Python 3.11 + Streamlit + Plotly + SQLite 3:** Zero external DB provisioning ensures deterministic execution locally and on Streamlit Community Cloud, while enforcing foreign keys, cascading deletes, ACID transactions, and Streamlit `AppTest` verification.
+- **6 Normalized Tables (`database/schema.py`):**
+  1. `frames`: `frame_id` (PK), `timestamp`, `camera_id`, `location`, `description`, `event_classification`, `confidence`, `is_simulated`, `raw_metadata`.
+  2. `telemetry`: `telemetry_id` (PK), `frame_id` (UNIQUE FK → `frames`), `timestamp`, `drone_id`, `camera_id`, `location`, `altitude_m`, `latitude`, `longitude`, `battery_pct`, `heading_deg`, `speed_mps`, `flight_mode`.
+  3. `detections`: `detection_id` (PK), `frame_id` (FK → `frames`), `timestamp`, `location`, `object_type`, `object_label`, `color`, `identifier`, `attributes_json`, `confidence`, `epistemic_status`.
+  4. `events`: `event_id` (PK), `frame_id` (FK → `frames`), `timestamp`, `location`, `event_type`, `severity`, `summary`, `observation_notes`, `inference_notes`, `uncertainty_notes`, `related_identifier`, `confidence`.
+  5. `alerts`: `alert_id` (PK), `rule_name`, `severity`, `status` (`open` / `acknowledged` / `resolved`), `title`, `description`, `timestamp`, `last_updated_at`, `location`, `reason`, `recommended_action`, `dedup_key`, `supporting_frame_ids_json`.
+  6. `alert_frames`: Composite PK `(alert_id, frame_id)` with cascading deletes for multi-frame evidence traceability.
+- **19 `idx_*` B-Tree Indexes & Idempotency:** Indexed over frame timestamps, locations, object types, vehicle identifiers, event filters, alert deduplication `(dedup_key, status)`, and alert-frame mappings. `delete_frame_derived_records()` ensures re-running or stepping frames updates records idempotently without duplicating detections or alerts.
+- **Strict Frame–Telemetry Binding (`engine/context_tracker.py`):** `_validate_telemetry_association()` enforces matching `frame_id`, `timestamp`, and `location` before persistence; mismatches raise `ValueError`.
 
 ---
 
-## 5. Limitations & Production Roadmap
+## 3. Contextual Reasoning & Security Alert Investigation Workflow
 
-- **Current Limitation:** Text-based simulated descriptions substitute for real computer vision; tracking is zone-scoped rather than pixel/re-ID tracklet-based.
-- **Production Upgrades:**
-  1. Real-time YOLOv8/RT-DETR + ANPR OCR + VLM frame captioning on drone RTSP streams.
-  2. Multi-object Re-ID tracking (ByteTrack) and GPS geofence polygons (PostGIS).
-  3. PostgreSQL/TimescaleDB + async message broker (Redis/Kafka) for multi-drone concurrency.
-  4. FlytBase Cloud API integration for automated dock dispatch and mission rerouting.
+1. **Epistemic Separation:** Every record in `events` stores **Direct Observation** (raw extracted objects/actions), **Cross-Frame Inference** (multi-frame behavioral or movement correlation), and **Uncertainty & Limits** (missing plate IDs, simulated text bounds, zone-only tracking limits). Association levels (`single_observation`, `repeated_observation`, `confirmed_repeated_vehicle_identity`, `uncertain_association`) prevent false identity claims.
+2. **Conservative Vehicle Tracking:** Repeated sightings sharing an observed license plate or fleet ID (`KA-04-MN-8821` across `Main Gate` → `Loading Dock South`, `DLV-204` across `North Gate` → `Main Gate`) confirm cross-location continuity. Unidentified lookalikes (`silver car` with obscured plates) emit explicit uncertainty warnings.
+3. **5-Tier Severity Hierarchy & Deduplication (`engine/alert_engine.py`):**
+   - `Critical`: `midnight_loitering` (non-staff lingering across `>= 2` frames / `>= 180s` during `22:00`–`06:00`), `restricted_zone_entry` (`Server Annex`, `Fuel Depot`, `Restricted Perimeter West`, `Rooftop Helipad`), `emergency_activity` (`smoke`/`sparks`, excluding post-incident `hazard shutdown`).
+   - `High` / `Medium` / `Low` / `Informational`: Suspicious cues, night activity, identifiable gate transits, and repeated/unverified vehicle logs.
+   - `Loading Dock South` is excluded from `restricted_zones` and negation patterns (`zero people and zero vehicles present`) suppress false alarms.
+   - Continuing frames within `cooldown_minutes` append onto active incidents via `_save_or_dedup()` (e.g., `FRM-002`–`FRM-004` → `ALT-0002`; `FRM-031`–`FRM-032` → `ALT-0017`). Operators review trigger reasons, expanded detection evidence, and persist **Acknowledge** / **Resolve** state transitions directly to SQLite.
+
+---
+
+## 4. Grounded AI Evidence Retrieval & Contextual Follow-Ups
+
+`SkyGuardAssistant` (`agents/security_assistant.py`) follows a strict **tool-first architecture**:
+1. **Intent & Follow-Up Resolution:** `_identify_intent()` + `ConversationContext` support 3-turn contextual chains (e.g., *"Show all truck events."* → *"Which location had the most?"* → *"Were there any critical alerts there?"*) and natural-language time ranges (*"between 10 PM and midnight"*).
+2. **9 Parameterized SQLite Query Tools (`agents/tools.py`):** `search_frames`, `search_detections`, `search_events`, `search_alerts`, `get_location_activity`, `get_vehicle_history`, `get_telemetry`, `get_monitoring_summary`, and `get_alert_evidence`. **No LLM-generated SQL is ever executed.**
+3. **Zero-Fabrication Local Mode + Evidence Panel (`pages/ai_assistant.py`):** Works 100% offline without API keys (`local_deterministic` mode); optional `OPENAI_API_KEY` or `GEMINI_API_KEY` only formats already-retrieved JSON. Every UI turn updates the side-by-side **Evidence Panel** (`Latest Tool Verification`, `Supporting Frame References`, `Retrieved Object Detections`, and `Investigation History`), and empty database states explicitly report `0` matching records.
+
+---
+
+## 5. Observed 32-Frame Patrol Metrics & 8-Module Platform Tour
+
+Running `run_patrol_pipeline()` over the 32 simulated frames (`FRM-001`–`FRM-032`) yields:
+- **Frames & Telemetry:** 32 frames, 32 synchronized telemetry records across 8 sectors
+- **Detections:** 36 objects (17 person sightings, 19 vehicle detections including `KA-04-MN-8821`, `DLV-204`, `KA-09-EF-1190`, `KA-02-GH-5502`)
+- **Events & Alerts:** 32 contextual events and 17 alerts linked across 28 `alert_frames` rows (`7` Critical, `0` High in default 24h cycle, `3` Medium, `1` Low, `6` Informational)
+
+| # | Module | Operational Capabilities |
+|---|---|---|
+| 1 | **Command Center** (`pages/overview.py`) | Posture + Drone Status hero, 6-metric strip, interactive Property Tactical Map (`ui/map_view.py`), Zone Threat Indicators, Critical Incidents, Mission Timeline, and Architecture tab |
+| 2 | **Live Drone Operations** (`pages/live_monitoring.py`) | 5-card telemetry HUD (`Mode`, `Zone`, `Altitude`, `Speed & Heading`, `Battery`), Live Flight-Path Map, `[SIMULATED]` observation feed, and `Start` / `Stop` / `Step +1` / `Reset` / `Ingest All 32` |
+| 3 | **Event Intelligence** (`pages/event_logs.py`) | Keyword, location, event type, severity, object, and ISO time filters, pagination, and 3-column Epistemic Reasoning Inspector |
+| 4 | **Security Incidents** (`pages/security_alerts.py`) | Severity counts, filters, deduplication metadata, expanded frame + detection evidence, `Acknowledge` / `Resolve`, and Incident History |
+| 5 | **Frame Investigation** (`pages/frame_explorer.py`) | Searchable frames, extracted detections table, synchronized GPS telemetry, associated events, and Related Security Alerts |
+| 6 | **AI Intelligence** (`pages/ai_assistant.py`) | Investigation suggestions, multi-turn chat, follow-up shortcuts, local zero-fabrication badge, and live SQLite Evidence Panel |
+| 7 | **Analytics** (`pages/analytics.py`) | Hour/location filters powering 7 light-aerospace Plotly charts including `Zone-Based Threat Heatmap` and repeated/multi-location vehicle tables |
+| 8 | **System Diagnostics** (`pages/system_health.py`) | SQLite connectivity, table counts, 19 `idx_*` indexes, `SecurityConfig` rules, health checks, and Runtime vs. Simulated boundary |
+
+---
+
+## 6. Verification Results (41/41 Tests + Live Browser QA)
+
+- **Automated Pytest Suite (`python -m pytest -v`):** **41 passed, 0 failed, 0 skipped** in `21.46s`:
+  - `tests/test_database.py`: 7 passed
+  - `tests/test_engine.py`: 8 passed
+  - `tests/test_alerts.py`: 7 passed
+  - `tests/test_assistant.py`: 11 passed
+  - `tests/test_dashboard.py`: 8 passed
+- **Patch Hygiene (`git diff --check`):** Exited `0` with zero trailing-whitespace or patch errors; zero backend modules modified and zero secrets/`.db` files exposed.
+- **Live Browser QA (Headless Edge + Playwright against `http://localhost:8501`):**
+  - Verified all 8 SKYGUARD 2.0 modules + `Project Architecture & Spec` tab, `Reset -> Start -> Stop -> Ingest All 32 -> Refresh` persistence, Event/Frame filtering, Security Incidents evidence inspection, Analytics (`7` charts), AI 5-turn follow-up queries (`Show all truck events.` → `Which location had the most?` → `Were there any critical alerts there?` → `What happened between 10 PM and midnight?` → `Which vehicles appeared at multiple locations?`), and `390×844` mobile layout (`0px` horizontal overflow) with `PAGE ERRORS: []` and `CONSOLE ERRORS: []`.
+
+---
+
+## 7. Known Limitations & Production Roadmap
+
+- **Current Scope Limitations:**
+  1. Simulated text descriptions substitute for live CV/VLM inference; no synthetic drone images or video feeds are generated.
+  2. Multi-frame loitering relies on zone continuity and temporal rules rather than visual Re-ID tracklets.
+  3. Single-node SQLite targets edge/prototype deployments rather than concurrent multi-drone clusters.
+- **Production Evolution:** YOLOv8/RT-DETR + ANPR OCR + VLM captioning on live RTSP/WebRTC feeds; ByteTrack Re-ID + PostGIS polygons; PostgreSQL/TimescaleDB + Redis/Kafka streaming; native FlytBase Cloud API dispatch.
